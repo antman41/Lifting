@@ -154,3 +154,14 @@ input[type=number] { -moz-appearance: textfield; }
 .set-n { width: 34px; }
 .set-line { gap: 6px; }
 .set-more { padding-left: 40px; }
+textarea.paste { min-height: 45vh; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+textarea.raw { min-height: 200px; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+.file-btn { display: flex; align-items: center; justify-content: center; }
+.btn:disabled { opacity: .45; }
+.preview { margin-bottom: 8px; padding: 12px 14px; }
+.preview.excluded { opacity: .45; }
+.preview-head { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+.preview-ex { padding-left: 18px; margin: 10px 0; font-size: 15px; }
+.preview-ex li { margin-bottom: 4px; }
+.preview-ex li.skipped { opacity: .55; text-decoration: line-through; }
+.tag { margin-left: 4px; }

@@ -29,6 +29,8 @@ export interface SetEntry {
   /** Seconds, for holds/planks. */
   seconds?: number;
   amrap?: boolean;
+  /** Target reps for an AMRAP set (e.g. 8 for "8+"). */
+  target?: number;
   flags?: Flag[];
   note?: string;
 }
