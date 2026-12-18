@@ -6,7 +6,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Relative base so the app works under https://<user>.github.io/<repo>/
 export default defineConfig({
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0') },
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      `${process.env.npm_package_version ?? '0.0.0'} (${new Date().toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })})`,
+    ),
+  },
   plugins: [
     preact(),
     VitePWA({

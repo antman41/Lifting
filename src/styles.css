@@ -193,3 +193,8 @@ table.data th { color: var(--muted); font-weight: 600; }
 .eq-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-top: 1px solid var(--line); }
 .ex-note { margin: 0 0 6px; }
 .ex-note-input { min-height: 40px; font-size: 15px; margin-bottom: 6px; padding: 6px 10px; color: var(--muted); }
+
+.max-list { margin-top: 12px; }
+.max-list summary { font-weight: 600; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.max-list h3 { margin: 10px 0 4px; }
+.max-list p { margin: 4px 0; }

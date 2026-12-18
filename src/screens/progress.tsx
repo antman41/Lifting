@@ -56,6 +56,20 @@ export function Progress() {
             points: history[l].map((p) => ({ x: toTime(p.date), y: p.max, label: `${p.max} lb${p.source === 'manual' ? ' (set by hand)' : p.source === 'estimated' ? ` (estimated: ${p.note})` : ''}` })),
           }))}
         />
+        <details class="max-list">
+          <summary>Every max, oldest first</summary>
+          {LIFTS.map((l) => (
+            <div key={l}>
+              <h3>{LIFT_NAMES[l]}</h3>
+              {history[l].map((p) => (
+                <p key={p.date} class="small">
+                  {formatDate(p.date)}: <b>{p.max} lb</b>
+                  <span class="muted">{p.source === 'estimated' ? ` estimated from ${p.note}` : p.source === 'manual' ? ' set by hand' : ''}</span>
+                </p>
+              ))}
+            </div>
+          ))}
+        </details>
       </div>
 
       <div class="seg">
