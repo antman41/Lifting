@@ -26,6 +26,26 @@ describe('notes text', () => {
   });
 });
 
+describe('supersets', () => {
+  const s: Session = {
+    id: 'y', date: '2026-12-18', order: 0, createdAt: '', tags: [],
+    exercises: [
+      { name: 'Skull crushers', kind: 'accessory', sets: [{ weight: 60, reps: 12 }] },
+      { name: 'Hammer curls', kind: 'accessory', superset: true, sets: [{ weight: 35, reps: 10 }] },
+      { name: 'Push ups', kind: 'accessory', sets: [{ reps: 20 }] },
+    ],
+  };
+  it('writes supersets right under each other and separate exercises one line apart', () => {
+    expect(sessionToText(s)).toBe('12/18/26\n\nSkull crushers\n60 12\nHammer curls\n35 10\n\nPush ups\n20');
+  });
+  it('reads supersets back from the notes', () => {
+    const back = parseLog(`Lifting 2026\n${sessionToText(s)}`, 'now', 2026)[0].session;
+    expect(back.exercises.map((e) => [e.name, !!e.superset])).toEqual([
+      ['Skull crushers', false], ['Hammer curls', true], ['Push ups', false],
+    ]);
+  });
+});
+
 describe('shortcut url', () => {
   it('encodes name and text', () => {
     expect(shortcutUrl('Lifting Log', '12/16/26 Bench\n215 got 10')).toBe(

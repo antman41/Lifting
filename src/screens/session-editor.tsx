@@ -85,6 +85,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
           names={names}
           targets={i === mainIdx ? targets : undefined}
           date={s.date}
+          canSuperset={i > 0 && s.exercises[i - 1].kind !== 'warmup' && s.exercises[i - 1].kind !== 'cardio'}
           onChange={(x) => setEx(i, x)}
           onRemove={() => removeEx(i)}
         />
@@ -135,12 +136,13 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
 const KINDS: ExerciseKind[] = ['accessory', 'warmup', 'cardio'];
 
 function ExerciseCard({
-  ex, names, targets, date, onChange, onRemove,
+  ex, names, targets, date, canSuperset, onChange, onRemove,
 }: {
   ex: ExerciseEntry;
   names: string[];
   targets?: number[];
   date: string;
+  canSuperset: boolean;
   onChange: (e: ExerciseEntry) => void;
   onRemove: () => void;
 }) {
@@ -165,7 +167,8 @@ function ExerciseCard({
   const isMain = ex.kind === 'main';
 
   return (
-    <div class={`card ex-card ${ex.skipped ? 'skipped' : ''}`}>
+    <div class={`card ex-card ${ex.skipped ? 'skipped' : ''} ${ex.superset && canSuperset ? 'superset' : ''}`}>
+      {ex.superset && canSuperset && <div class="superset-tag">Superset with exercise above</div>}
       {isMain ? (
         <h3 class="ex-title">{ex.name}</h3>
       ) : (
@@ -185,6 +188,9 @@ function ExerciseCard({
             <button class={bandMode ? 'mini on' : 'mini'} onClick={() => setBandMode(!bandMode)}>Bands</button>
             <button class="mini" onClick={fillLast} disabled={!ex.name.trim()}>Last time</button>
             <button class={ex.skipped ? 'mini on' : 'mini'} onClick={() => onChange({ ...ex, skipped: !ex.skipped })}>Skipped</button>
+            {canSuperset && (
+              <button class={ex.superset ? 'mini on' : 'mini'} onClick={() => onChange({ ...ex, superset: !ex.superset || undefined })}>Superset ↑</button>
+            )}
           </div>
         </>
       )}

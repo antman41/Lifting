@@ -34,7 +34,8 @@ export function sessionToText(s: Session): string {
       lines.push(`${c.miles ?? ''} Mile run${t}`.trim());
       continue;
     }
-    lines.push('');
+    // Separate exercises get one blank line between them; supersets sit right under each other.
+    if (!e.superset) lines.push('');
     const name = e.kind === 'main' && e.lift ? LIFT_NAMES[e.lift].replace('Strict Press', 'Strict') : e.name;
     lines.push(`${name}${e.skipped ? ' not today' : ''}${e.note ? ` (${e.note})` : ''}`);
     for (const x of e.sets) lines.push(setLine(x));

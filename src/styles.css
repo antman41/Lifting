@@ -117,6 +117,8 @@ details.fold[open] > summary::after { content: '▾'; }
 .program-card { margin-bottom: 12px; }
 .ex-card { margin-bottom: 12px; }
 .ex-card.skipped { opacity: .5; }
+.ex-card.superset { margin-top: -6px; border-left: 4px solid var(--accent); }
+.superset-tag { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
 .ex-title { margin: 0 0 8px; font-size: 20px; }
 .ex-name { font-weight: 600; margin-bottom: 8px; }
 .ex-tools { display: flex; gap: 6px; margin-bottom: 8px; }

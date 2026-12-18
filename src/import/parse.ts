@@ -658,10 +658,13 @@ export function parseSessionBlock(dateLine: string, body: string[], headerYear: 
     }
   };
 
+  // A blank line separates exercises; two exercises with no blank line between them are a superset.
+  let blankSinceLastExercise = true;
   for (const rawLine of body) {
     const line = normalize(rawLine);
     if (!line) {
       close();
+      blankSinceLastExercise = true;
       continue;
     }
     if (IGNORED_RE.test(line) || OTHER_PEOPLE_RE.test(line)) {
@@ -737,6 +740,9 @@ export function parseSessionBlock(dateLine: string, body: string[], headerYear: 
     const ex: ExerciseEntry = { name, kind: lift ? 'main' : 'accessory', sets: [] };
     if (lift) ex.lift = lift;
     if (skipped) ex.skipped = true;
+    const prev = session.exercises.at(-1);
+    if (!blankSinceLastExercise && prev && (prev.kind === 'main' || prev.kind === 'accessory')) ex.superset = true;
+    blankSinceLastExercise = false;
     const scheme = parseScheme(schemeText.replace(SKIP_RE, ' '), name, !!lift);
     const hdrFlags = flagsIn(schemeText);
     const noteBits = [scheme.note.replace(SKIP_RE, '').replace(/\(\s*\)/g, '').trim()].filter(Boolean);

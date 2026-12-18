@@ -45,6 +45,8 @@ export interface ExerciseEntry {
   note?: string;
   /** "not today" / "skipped": kept for the record but never counted. */
   skipped?: boolean;
+  /** Supersetted with the exercise right above it (written with no blank line between them in Notes). */
+  superset?: boolean;
   /** Distance in miles and time in seconds for cardio. */
   cardio?: { miles?: number; seconds?: number };
 }
