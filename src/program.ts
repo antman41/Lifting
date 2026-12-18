@@ -1,4 +1,4 @@
-import { type Lift, type Session, type Week, type WaveId, WAVES, WAVE_TARGET } from './types';
+import { type Lift, type Session, type SetEntry, type Week, type WaveId, WAVES, WAVE_TARGET } from './types';
 
 export interface PctSet {
   pct: number;
@@ -169,10 +169,37 @@ export function deriveState(seed: ProgramSeed, sessions: Session[]): ProgramStat
 const TEST_PCT: Record<number, number> = { 10: 0.75, 8: 0.8, 5: 0.85, 3: 0.9 };
 
 /**
+ * A build-up to one heavy set: at least 4 working sets, each heavier than the last,
+ * reps going down on the way up (e.g. 5, 3, 2, 1), and the top weight done once.
+ * Deloads (3 sets of 5) don't match.
+ */
+export function isBuildUp(sets: SetEntry[]): boolean {
+  const w = sets.filter((x) => x.weight && x.reps !== undefined && !x.flags?.includes('warmup'));
+  if (w.length < 4) return false;
+  for (let i = 1; i < w.length; i++) if (w[i].weight! <= w[i - 1].weight!) return false;
+  const ramp = w.slice(0, -1).map((x) => x.reps!);
+  let fell = false;
+  for (let i = 1; i < ramp.length; i++) {
+    if (ramp[i] > ramp[i - 1]) return false;
+    if (ramp[i] < ramp[i - 1]) fell = true;
+  }
+  return fell;
+}
+
+/** 1-rep max from one heavy set: Juggernaut test math when the set has a wave target, otherwise Epley. */
+function estimateFromTopSet(top: SetEntry): { max: number; how: string } {
+  const pct = top.target ? TEST_PCT[top.target] : undefined;
+  const raw = pct
+    ? top.weight! / pct + 2.5 * Math.max(0, top.reps! - top.target!)
+    : top.reps! <= 1 ? top.weight! : top.weight! * (1 + top.reps! / 30);
+  return { max: Math.round(raw * 10) / 10, how: `${top.weight} x ${top.reps}${top.target ? ` on a ${top.target}+` : ''} build-up` };
+}
+
+/**
  * Maxes found in imported notes:
  * - a "new max 287" written on a set counts as logged;
- * - otherwise a test day before the first logged max is estimated from the
- *   test-set weight (wave %) plus the +2.5 lb per extra rep rule.
+ * - otherwise, before the first logged max, a test day or any day that built up to
+ *   one heavy set is turned into an estimated max.
  */
 export function maxesFromSessions(sessions: Session[], lift: Lift, firstLogged?: string): MaxPoint[] {
   const out: MaxPoint[] = [];
@@ -184,12 +211,14 @@ export function maxesFromSessions(sessions: Session[], lift: Lift, firstLogged?:
       out.push({ lift, date: s.date, max: Number(written[1]), source: 'logged' });
       continue;
     }
-    if (s.program || !s.tags.includes('TEST') || (firstLogged && s.date >= firstLogged)) continue;
-    const top = ex.sets.filter((x) => x.amrap && x.weight && x.reps !== undefined && x.target).at(-1);
-    const pct = top && TEST_PCT[top.target!];
-    if (!top || !pct) continue;
-    const max = Math.round((top.weight! / pct + 2.5 * Math.max(0, top.reps! - top.target!)) * 10) / 10;
-    out.push({ lift, date: s.date, max, source: 'estimated', note: `${top.weight} x ${top.reps} on a ${top.target}+ test` });
+    if (s.program || (firstLogged && s.date >= firstLogged)) continue;
+    const buildUp = isBuildUp(ex.sets);
+    const top = buildUp
+      ? ex.sets.filter((x) => x.weight && x.reps !== undefined).at(-1)
+      : s.tags.includes('TEST') ? ex.sets.filter((x) => x.amrap && x.weight && x.reps !== undefined && x.target).at(-1) : undefined;
+    if (!top || !top.reps) continue;
+    const { max, how } = estimateFromTopSet(top);
+    out.push({ lift, date: s.date, max, source: 'estimated', note: how });
   }
   return out;
 }

@@ -93,11 +93,14 @@ describe('maxes from imported notes', () => {
     const pts = maxesFromSessions([
       mk('2025-04-21', ['TEST'], [{ weight: 115, reps: 1 }, { weight: 130, reps: 4, amrap: true, target: 3 }]),
       mk('2025-05-01', [], [{ weight: 100, reps: 12, amrap: true, target: 10 }]),
+      mk('2025-05-08', [], [{ weight: 70, reps: 5 }, { weight: 85, reps: 5 }, { weight: 100, reps: 5 }]),
+      mk('2025-05-15', [], [{ weight: 70, reps: 5 }, { weight: 85, reps: 3 }, { weight: 100, reps: 2 }, { weight: 115, reps: 1 }, { weight: 135, reps: 3 }]),
       mk('2026-08-31', [], [{ weight: 130, reps: 9, amrap: true, target: 8, note: 'new max 164' }]),
       mk('2026-09-28', ['TEST'], [{ weight: 130, reps: 9, amrap: true, target: 8 }]),
     ], 'strict', '2026-05-19');
     expect(pts).toEqual([
-      { lift: 'strict', date: '2025-04-21', max: 146.9, source: 'estimated', note: '130 x 4 on a 3+ test' },
+      { lift: 'strict', date: '2025-04-21', max: 146.9, source: 'estimated', note: '130 x 4 on a 3+ build-up' },
+      { lift: 'strict', date: '2025-05-15', max: 148.5, source: 'estimated', note: '135 x 3 build-up' },
       { lift: 'strict', date: '2026-08-31', max: 164, source: 'logged' },
     ]);
   });
