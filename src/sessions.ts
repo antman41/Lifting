@@ -45,7 +45,13 @@ export function finalize(s: Session): Session {
     const amrap = main?.sets.filter((x) => x.amrap).at(-1);
     out.program.amrapReps = amrap?.reps;
   }
-  out.exercises = out.exercises.filter((e) => e.name.trim() || e.sets.length);
+  // Accessory sets with no reps were planned but not done (suggestions prefill only the load).
+  for (const e of out.exercises) {
+    if (e.kind === 'main') continue;
+    e.sets = e.sets.filter((x) => x.reps !== undefined || x.seconds !== undefined || x.note);
+    for (const x of e.sets) if (!x.amrap) delete x.target;
+  }
+  out.exercises = out.exercises.filter((e) => e.kind === 'main' || e.kind === 'cardio' || e.skipped || (e.name.trim() && e.sets.length));
   return out;
 }
 

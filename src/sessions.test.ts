@@ -28,3 +28,15 @@ describe('program sessions', () => {
     expect(sessionSummary(saved)).toContain('Push downs black+blue×10');
   });
 });
+
+describe('finalize cleanup', () => {
+  it('drops untouched suggested accessories but keeps logged ones', () => {
+    const st = deriveState(DEFAULT_SEEDS.bench, []);
+    const s = programSession('bench', st, DEFAULT_PERCENTS, DEFAULT_LOADING);
+    s.exercises.push({ name: 'Hutch curls', kind: 'accessory', sets: [{}, {}] });
+    s.exercises.push({ name: 'Skull crushers', kind: 'accessory', sets: [{ weight: 95, reps: 8 }, { weight: 95 }] });
+    const out = finalize(s);
+    expect(out.exercises.map((e) => e.name)).toEqual(['Bench', 'Skull crushers']);
+    expect(out.exercises[1].sets).toEqual([{ weight: 95, reps: 8 }]);
+  });
+});

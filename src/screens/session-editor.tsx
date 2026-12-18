@@ -28,6 +28,15 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
   const addEx = () => patch({ exercises: [...s.exercises, { name: '', kind: 'accessory', sets: [{}] }] });
 
   const save = async () => {
+    const amrapSet = s.exercises.find((e) => e.kind === 'main' && e.lift === s.program?.lift)?.sets.filter((x) => x.amrap).at(-1);
+    if (s.program && s.program.week !== 4 && amrapSet && amrapSet.reps === undefined) {
+      const ok = confirm(
+        s.program.week === 3
+          ? 'You haven\'t entered your + set reps. Save anyway? Your max will stay the same.'
+          : 'You haven\'t entered your + set reps. Save anyway?',
+      );
+      if (!ok) return;
+    }
     await saveSession(s);
     onClose();
   };
@@ -169,6 +178,7 @@ function ExerciseCard({
         </>
       )}
 
+      {ex.note && <p class="muted small ex-note">{ex.note}</p>}
       {ex.kind === 'cardio' ? (
         <div class="row">
           <label class="field"><span>Miles</span>
@@ -185,7 +195,7 @@ function ExerciseCard({
             n={i + 1}
             set={x}
             bandMode={bandMode}
-            target={targets?.[i]}
+            target={targets?.[i] ?? x.target}
             onChange={(y) => setSet(i, y)}
             onRemove={() => onChange({ ...ex, sets: ex.sets.filter((_, j) => j !== i) })}
           />

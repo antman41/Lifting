@@ -189,3 +189,4 @@ table.data th { color: var(--muted); font-weight: 600; }
 .acc-list li { padding: 8px 0; border-top: 1px solid var(--line); }
 .acc-plan { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .eq-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-top: 1px solid var(--line); }
+.ex-note { margin: 0 0 6px; }

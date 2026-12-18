@@ -44,7 +44,7 @@ export function App() {
   const startDay = async (lift: Lift, accessories: Suggestion[]) => {
     const st = (await programStates())[lift];
     const s = programSession(lift, st, await getPercents(lift), await getLoading());
-    for (const a of accessories) s.exercises.push({ name: a.exercise, kind: 'accessory', sets: a.prefill.map((x) => ({ ...x })) });
+    for (const a of accessories) s.exercises.push({ name: a.exercise, kind: 'accessory', note: `Plan: ${a.plan}`, sets: a.prefill.map((x) => ({ ...x })) });
     setDraft(s);
     go('log');
   };

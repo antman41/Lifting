@@ -171,7 +171,7 @@ export function progress(ex: LibraryExercise, last: Last | undefined, deload: bo
   const [lo, hi] = ex.reps;
   const sets = deload ? Math.max(2, ex.sets - 1) : ex.sets;
   if (!last) {
-    return { plan: `${sets} × ${lo}–${hi}`, prefill: Array.from({ length: sets }, () => ({})), note: 'New for you: pick a weight you could do for a couple more reps.' };
+    return { plan: `${sets} × ${lo}–${hi}`, prefill: Array.from({ length: sets }, () => ({ target: lo })), note: 'New for you: pick a weight you could do for a couple more reps.' };
   }
   const work = last.sets.filter((x) => x.reps !== undefined);
   const top = work.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a), work[0] ?? {});
@@ -184,24 +184,24 @@ export function progress(ex: LibraryExercise, last: Last | undefined, deload: bo
 
   if (deload) {
     const dw = w ? roundTo(w * 0.8, 5) : w;
-    return { plan: `${sets} × ${lo} @ ${loadText(dw)}`, prefill: Array.from({ length: sets }, () => ({ weight: dw, bands, reps: lo })), note: 'Deload: lighter and fewer sets.' };
+    return { plan: `${sets} × ${lo} @ ${loadText(dw)}`, prefill: Array.from({ length: sets }, () => ({ weight: dw, bands, target: lo })), note: 'Deload: lighter and fewer sets.' };
   }
   if (hitTop) {
     if (ex.load === 'band') {
       return { plan: `${sets} × ${lo}–${hi}, move up a band`, prefill: Array.from({ length: sets }, () => ({ bands })), note: `Last time ${work.map((x) => x.reps).join('/')}${bands?.length ? ` with ${bands.join('+')}` : ''}: all at the top of the range.` };
     }
     if (ex.load === 'bodyweight') {
-      return { plan: `${sets} × ${hi}+ or add weight`, prefill: Array.from({ length: sets }, () => ({ reps: hi })), note: `Last time ${work.map((x) => x.reps).join('/')}: hit the top of the range.` };
+      return { plan: `${sets} × ${hi}+ or add weight`, prefill: Array.from({ length: sets }, () => ({ target: hi })), note: `Last time ${work.map((x) => x.reps).join('/')}: hit the top of the range.` };
     }
     const step = ex.load === 'dumbbell' ? 5 : ex.load === 'belt' ? 5 : 5;
     let nw = (w ?? 0) + step;
     if (ex.load === 'dumbbell' && nw > dumbbellMax) nw = dumbbellMax;
-    return { plan: `${sets} × ${lo}–${hi} @ ${nw} lb`, prefill: Array.from({ length: sets }, () => ({ weight: nw, reps: lo })), note: `Last time ${w} × ${work.map((x) => x.reps).join('/')}: all at ${hi}+, so add weight.` };
+    return { plan: `${sets} × ${lo}–${hi} @ ${nw} lb`, prefill: Array.from({ length: sets }, () => ({ weight: nw, target: lo })), note: `Last time ${w} × ${work.map((x) => x.reps).join('/')}: all at ${hi}+, so add weight.` };
   }
   const goal = Math.min(hi, Math.max(lo, minReps + 1));
   return {
     plan: `${sets} × ${goal}+ @ ${loadText(w)}`,
-    prefill: Array.from({ length: sets }, () => ({ weight: w, bands, reps: goal })),
+    prefill: Array.from({ length: sets }, () => ({ weight: w, bands, target: goal })),
     note: `Last time ${loadText(w)} × ${work.map((x) => x.reps).join('/')}: beat it by a rep.`,
   };
 }
