@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getKV } from '../db';
+import { ProgramSettings } from './program-settings';
 import { backupFileName, exportAll, importAll, LAST_EXPORT_KEY, markExported } from '../backup';
 
 type Status = { kind: 'ok' | 'error'; text: string } | null;
@@ -78,6 +79,8 @@ export function Settings() {
   return (
     <section>
       <h1>Settings</h1>
+
+      <ProgramSettings />
 
       <h2>Backup</h2>
       <div class="card">

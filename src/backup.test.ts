@@ -11,7 +11,7 @@ beforeEach(async () => {
   await d.open();
 });
 
-const session = (id: string, date: string) => ({ id, date, order: 0, tags: ['TEST'], exercises: [] });
+const session = (id: string, date: string) => ({ id, date, order: 0, createdAt: date, tags: ['TEST'], exercises: [] });
 
 describe('backup', () => {
   it('round-trips all tables', async () => {

@@ -1,17 +1,7 @@
 import Dexie, { type Table } from 'dexie';
+import type { Session } from './types';
 
-/** One training day. Exercises are stored inside the session (filled in by later steps). */
-export interface Session {
-  id: string;
-  /** ISO date, YYYY-MM-DD */
-  date: string;
-  /** Position in the original log, so file order is kept even when dates are out of order. */
-  order: number;
-  tags: string[];
-  notes?: string;
-  rating?: number;
-  exercises: unknown[];
-}
+export type { Session };
 
 export interface KeyValue {
   key: string;

@@ -1,12 +1,29 @@
 import { useEffect, useState } from 'preact/hooks';
 import { db } from '../db';
 import { backupIsDue } from '../backup';
+import { AMRAP_GUIDE, platesPerSide, prescribe } from '../program';
+import { getLoading, getPercents, programStates, useData } from '../store';
+import { type Lift, LIFT_NAMES, LIFTS, WEEK_NAMES } from '../types';
 
-export function Today({ onOpenSettings }: { onOpenSettings: () => void }) {
+export interface TodayProps {
+  onOpenSettings: () => void;
+  onStartDay: (lift: Lift) => void;
+}
+
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+export function Today({ onOpenSettings, onStartDay }: TodayProps) {
   const [due, setDue] = useState(false);
   useEffect(() => {
     backupIsDue(db).then(setDue);
   }, []);
+
+  const data = useData(async () => {
+    const states = await programStates();
+    const loading = await getLoading();
+    const percents = { bench: await getPercents('bench'), strict: await getPercents('strict') };
+    return { states, loading, percents };
+  });
 
   return (
     <section>
@@ -16,9 +33,44 @@ export function Today({ onOpenSettings }: { onOpenSettings: () => void }) {
           It's been a while since your last backup. Tap to export.
         </button>
       )}
-      <div class="card">
-        <p class="muted">Your prescribed bench and strict press sets will show here in step 2.</p>
-      </div>
+      {data &&
+        LIFTS.map((lift) => {
+          const st = data.states[lift];
+          const sets = prescribe(data.percents[lift], st.max, st.wave, st.week, data.loading.increment, data.loading.bar);
+          return (
+            <div class="card lift-card" key={lift}>
+              <div class="lift-head">
+                <h2 class="lift-title">{LIFT_NAMES[lift]}</h2>
+                <span class={`pill week-${st.week}`}>
+                  {st.week === 4 ? 'Deload' : `${st.wave} · ${WEEK_NAMES[st.week]}`}
+                </span>
+              </div>
+              <p class="muted small">
+                Max {fmt(st.max)} lb · {AMRAP_GUIDE[st.week]}
+              </p>
+              <ol class="sets">
+                {sets.map((x, i) => (
+                  <li key={i} class={x.amrap ? 'set amrap' : 'set'}>
+                    <span class="set-weight">{x.weight}</span>
+                    <span class="set-reps">
+                      × {x.reps}
+                      {x.amrap ? '+' : ''}
+                    </span>
+                    <span class="set-plates muted">{plateText(x.weight, data.loading.bar)}</span>
+                  </li>
+                ))}
+              </ol>
+              <button class="btn primary" onClick={() => onStartDay(lift)}>
+                Start {LIFT_NAMES[lift]} day
+              </button>
+            </div>
+          );
+        })}
     </section>
   );
+}
+
+function plateText(weight: number, bar: number) {
+  const p = platesPerSide(weight, bar);
+  return p.length ? `${p.join(' + ')} /side` : 'bar';
 }

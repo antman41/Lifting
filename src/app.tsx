@@ -35,7 +35,7 @@ export function App() {
   return (
     <div class="app">
       <main class="screen">
-        {tab === 'today' && <Today onOpenSettings={() => go('settings')} />}
+        {tab === 'today' && <Today onOpenSettings={() => go('settings')} onStartDay={() => go('log')} />}
         {tab === 'log' && <Log />}
         {tab === 'progress' && <Progress />}
         {tab === 'settings' && <Settings />}
