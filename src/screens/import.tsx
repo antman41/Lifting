@@ -30,6 +30,18 @@ export function Import({ onClose }: { onClose: () => void }) {
     setText_((t) => (t ? `${t}\n\n` : '') + body);
   };
 
+  const [pasteErr, setPasteErr] = useState('');
+  const pasteClipboard = async () => {
+    setPasteErr('');
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (!clip.trim()) return setPasteErr('Your clipboard is empty. Copy your notes first.');
+      setText_((t) => (t.trim() ? `${t}\n\n` : '') + clip);
+    } catch {
+      setPasteErr('iPhone blocked reading the clipboard. Tap and hold in the box below, then tap Paste.');
+    }
+  };
+
   const stats = useMemo(() => {
     if (!items) return null;
     return {
@@ -89,12 +101,16 @@ export function Import({ onClose }: { onClose: () => void }) {
           Paste your notes, starting with the "Lifting 2025" or "Lifting 2026" line so dates get the right year. You can paste
           both files one after the other.
         </p>
+        <button class="btn primary" onClick={pasteClipboard}>Paste copied notes</button>
+        {pasteErr && <p class="error">{pasteErr}</p>}
+        {text.trim() && <p class="ok">{text.split('\n').length} lines ready.</p>}
         <textarea class="paste" value={text} placeholder={'Lifting 2026\n1/6/26 Back and Bi\'s\n...'} onInput={(e) => setText_((e.target as HTMLTextAreaElement).value)} />
         <label class="btn file-btn">
-          Or choose a text file
+          Or choose a .txt file
           <input type="file" accept=".txt,text/plain" hidden onChange={loadFile} />
         </label>
         <button class="btn primary" disabled={!text.trim()} onClick={parse}>Read my notes</button>
+        {text.trim() && <button class="btn" onClick={() => setText_('')}>Clear</button>}
         <p class="muted small">Nothing is saved until you review the preview and tap Save.</p>
       </section>
     );

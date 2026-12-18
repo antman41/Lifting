@@ -2,9 +2,10 @@ import { useState } from 'preact/hooks';
 import { BandDot, Chips, Stepper, toggle } from '../components';
 import { applyMaxRule } from '../program';
 import {
-  deleteSession, exerciseNames, INJURY_AREAS, lastSetsFor, programTargets, saveSession, SESSION_TAGS, SPLITS,
+  deleteSession, exerciseNames, finalize, INJURY_AREAS, lastSetsFor, programTargets, saveSession, SESSION_TAGS, SPLITS,
 } from '../sessions';
 import { getLoading, getPercents, useData } from '../store';
+import { sessionToText, shareText } from '../notes-text';
 import {
   BAND_COLORS, type BandColor, type ExerciseEntry, type ExerciseKind, FLAGS, LIFT_NAMES, type Session, type SetEntry,
   WAVE_TARGET, WEEK_NAMES,
@@ -116,6 +117,12 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       </div>
 
       <button class="btn primary" onClick={save}>Save session</button>
+      <button class="btn" onClick={async () => {
+        try {
+          const how = await shareText(sessionToText(finalize(s)), s.date);
+          if (how === 'copied') alert('Copied. Paste it into your notes.');
+        } catch { /* closed the share sheet */ }
+      }}>Send to Notes</button>
       {!isNew && <button class="btn danger" onClick={remove}>Delete session</button>}
     </section>
   );
@@ -178,7 +185,12 @@ function ExerciseCard({
         </>
       )}
 
-      {ex.note && <p class="muted small ex-note">{ex.note}</p>}
+      <input
+        class="ex-note-input"
+        placeholder="Note (optional)"
+        value={ex.note ?? ''}
+        onInput={(e) => onChange({ ...ex, note: (e.target as HTMLInputElement).value || undefined })}
+      />
       {ex.kind === 'cardio' ? (
         <div class="row">
           <label class="field"><span>Miles</span>

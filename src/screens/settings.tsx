@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getKV } from '../db';
+import { allToText, shareText } from '../notes-text';
+import { allSessions } from '../store';
 import { ProgramSettings } from './program-settings';
 import { EquipmentSettings } from './equipment-settings';
 import { backupFileName, exportAll, importAll, LAST_EXPORT_KEY, markExported } from '../backup';
@@ -26,7 +28,7 @@ function formatDate(iso?: string) {
   return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function Settings() {
+export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
   const [status, setStatus] = useState<Status>(null);
   const [lastExport, setLastExport] = useState<string | undefined>();
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -53,6 +55,16 @@ export function Settings() {
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // closed the share sheet
       setStatus({ kind: 'error', text: `Export failed: ${(e as Error).message}` });
+    }
+  };
+
+  const onCopyToNotes = async () => {
+    setStatus(null);
+    try {
+      const how = await shareText(allToText(await allSessions()), 'Lifting log');
+      if (how === 'copied') setStatus({ kind: 'ok', text: 'Copied. Paste it into a note.' });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setStatus({ kind: 'error', text: (e as Error).message });
     }
   };
 
@@ -84,6 +96,12 @@ export function Settings() {
       <ProgramSettings />
       <EquipmentSettings />
 
+      <h2>Your old notes</h2>
+      <div class="card">
+        <p class="muted small">Paste your Lifting 2025 / 2026 notes to bring your history in.</p>
+        <button class="btn primary" onClick={onOpenImport}>Import my notes (paste text)</button>
+      </div>
+
       <h2>Backup</h2>
       <div class="card">
         <p>
@@ -92,10 +110,13 @@ export function Settings() {
         </p>
         <p class="muted">Last backup: {formatDate(lastExport)}</p>
         <button class="btn primary" onClick={onExport}>
-          Export all data
+          Export all data (backup file)
+        </button>
+        <button class="btn" onClick={onCopyToNotes}>
+          Copy all workouts to Notes
         </button>
         <button class="btn" onClick={() => fileInput.current?.click()}>
-          Import from backup
+          Restore from a backup file
         </button>
         <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImportFile} />
         {status && <p class={status.kind === 'ok' ? 'ok' : 'error'}>{status.text}</p>}

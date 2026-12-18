@@ -66,7 +66,7 @@ export function App() {
         {tab === 'log' && <Log draft={draft} onDraftUsed={() => setDraft(undefined)} onOpenImport={() => setImporting(true)} />}
         {tab === 'progress' && <Progress />}
         {tab === 'body' && <Body />}
-        {tab === 'settings' && <Settings />}
+        {tab === 'settings' && <Settings onOpenImport={() => setImporting(true)} />}
       </main>
       <nav class="tabbar">
         {TABS.map((t) => (

@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { parseLog } from './import/parse';
+import { sessionToText } from './notes-text';
+import type { Session } from './types';
+
+describe('notes text', () => {
+  const s: Session = {
+    id: 'x', date: '2026-12-16', order: 0, createdAt: '', tags: ['TEST'], title: 'Bench day', rating: 5, ratingNote: 'Felt good watched Sam',
+    exercises: [
+      { name: 'Bench', kind: 'main', lift: 'bench', sets: [{ weight: 175, reps: 3 }, { weight: 215, reps: 10, amrap: true, target: 7 }] },
+      { name: 'Push downs', kind: 'accessory', sets: [{ bands: ['black', 'blue'], reps: 10, flags: ['cheat'] }] },
+      { name: 'Hutch curls', kind: 'accessory', skipped: true, sets: [] },
+    ],
+  };
+  it('writes my format', () => {
+    expect(sessionToText(s)).toBe(
+      '12/16/26 Bench day TEST\n\nBench\n175 3\n215 7+ got 10\n\nPush downs\nBlack blue 10 cheat\n\nHutch curls not today\nFelt good watched Sam 5/5',
+    );
+  });
+  it('round-trips through the importer', () => {
+    const back = parseLog(`Lifting 2026\n${sessionToText(s)}`, 'now', 2026)[0].session;
+    expect(back.exercises.find((e) => e.kind === 'main')!.sets.at(-1)).toMatchObject({ weight: 215, reps: 10, amrap: true, target: 7 });
+    expect(back.exercises.find((e) => e.name === 'Push downs')!.sets[0]).toMatchObject({ bands: ['black', 'blue'], reps: 10, flags: ['cheat'] });
+    expect(back.exercises.find((e) => e.name.startsWith('Hutch'))!.skipped).toBe(true);
+    expect(back.rating).toBe(5);
+  });
+});
