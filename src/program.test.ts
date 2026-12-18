@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyMaxRule, DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState, nextPosition, platesPerSide, prescribe, roundLoad,
+  applyMaxRule, DEFAULT_PERCENTS, maxesFromSessions, DEFAULT_SEEDS, deriveState, nextPosition, platesPerSide, prescribe, roundLoad,
 } from './program';
 import type { Session } from './types';
 
@@ -81,5 +81,24 @@ describe('program position', () => {
     const old: Session = { ...mk('2026-12-01', 3, 20), createdAt: '2026-12-01T00:00:00.000Z' };
     const st = deriveState(DEFAULT_SEEDS.bench, [extra, old]);
     expect(st).toMatchObject({ wave: '8s', week: 3, max: 294.5 });
+  });
+});
+
+describe('maxes from imported notes', () => {
+  const mk = (date: string, tags: string[], sets: object[]): Session => ({
+    id: date, date, order: 0, createdAt: '', tags,
+    exercises: [{ name: 'Strict Press', kind: 'main', lift: 'strict', sets: sets as Session['exercises'][0]['sets'] }],
+  });
+  it('estimates old test days and reads written maxes', () => {
+    const pts = maxesFromSessions([
+      mk('2025-04-21', ['TEST'], [{ weight: 115, reps: 1 }, { weight: 130, reps: 4, amrap: true, target: 3 }]),
+      mk('2025-05-01', [], [{ weight: 100, reps: 12, amrap: true, target: 10 }]),
+      mk('2026-08-31', [], [{ weight: 130, reps: 9, amrap: true, target: 8, note: 'new max 164' }]),
+      mk('2026-09-28', ['TEST'], [{ weight: 130, reps: 9, amrap: true, target: 8 }]),
+    ], 'strict', '2026-05-19');
+    expect(pts).toEqual([
+      { lift: 'strict', date: '2025-04-21', max: 146.9, source: 'estimated', note: '130 x 4 on a 3+ test' },
+      { lift: 'strict', date: '2026-08-31', max: 164, source: 'logged' },
+    ]);
   });
 });

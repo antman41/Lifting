@@ -124,7 +124,7 @@ export interface MaxPoint {
   lift: Lift;
   date: string;
   max: number;
-  source: 'logged' | 'test' | 'manual';
+  source: 'logged' | 'test' | 'manual' | 'estimated';
   note?: string;
 }
 
@@ -165,6 +165,35 @@ export function deriveState(seed: ProgramSeed, sessions: Session[]): ProgramStat
 }
 
 /** Maxes Anthony logged (11/23/26 strict corrected from 168 to 169). */
+/** Test-day AMRAP percentage by wave target (his sheet): 10s 75%, 8s 80%, 5s 85%, 3s 90%. */
+const TEST_PCT: Record<number, number> = { 10: 0.75, 8: 0.8, 5: 0.85, 3: 0.9 };
+
+/**
+ * Maxes found in imported notes:
+ * - a "new max 287" written on a set counts as logged;
+ * - otherwise a test day before the first logged max is estimated from the
+ *   test-set weight (wave %) plus the +2.5 lb per extra rep rule.
+ */
+export function maxesFromSessions(sessions: Session[], lift: Lift, firstLogged?: string): MaxPoint[] {
+  const out: MaxPoint[] = [];
+  for (const s of sessions) {
+    const ex = s.exercises.find((e) => e.kind === 'main' && e.lift === lift && !e.skipped);
+    if (!ex) continue;
+    const written = ex.sets.map((x) => x.note?.match(/new max(?: is)?\s*(\d+(?:\.\d+)?)/i)).find(Boolean);
+    if (written) {
+      out.push({ lift, date: s.date, max: Number(written[1]), source: 'logged' });
+      continue;
+    }
+    if (s.program || !s.tags.includes('TEST') || (firstLogged && s.date >= firstLogged)) continue;
+    const top = ex.sets.filter((x) => x.amrap && x.weight && x.reps !== undefined && x.target).at(-1);
+    const pct = top && TEST_PCT[top.target!];
+    if (!top || !pct) continue;
+    const max = Math.round((top.weight! / pct + 2.5 * Math.max(0, top.reps! - top.target!)) * 10) / 10;
+    out.push({ lift, date: s.date, max, source: 'estimated', note: `${top.weight} x ${top.reps} on a ${top.target}+ test` });
+  }
+  return out;
+}
+
 export const LOGGED_MAXES: MaxPoint[] = [
   { lift: 'bench', date: '2026-05-21', max: 279.4, source: 'logged' },
   { lift: 'bench', date: '2026-06-17', max: 279.4, source: 'logged' },

@@ -53,7 +53,7 @@ export function Progress() {
           series={LIFTS.map((l, i) => ({
             name: LIFT_NAMES[l],
             color: SERIES[i],
-            points: history[l].map((p) => ({ x: toTime(p.date), y: p.max, label: `${p.max} lb${p.source === 'manual' ? ' (set by hand)' : ''}` })),
+            points: history[l].map((p) => ({ x: toTime(p.date), y: p.max, label: `${p.max} lb${p.source === 'manual' ? ' (set by hand)' : p.source === 'estimated' ? ` (estimated: ${p.note})` : ''}` })),
           }))}
         />
       </div>

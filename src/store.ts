@@ -3,7 +3,7 @@ import { DEFAULT_EQUIPMENT, type EquipmentSettings } from './equipment';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getKV, setKV } from './db';
 import {
-  DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState, LOGGED_MAXES, type MaxPoint, type PercentTable,
+  DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState, LOGGED_MAXES, maxesFromSessions, type MaxPoint, type PercentTable,
   type ProgramSeed, type ProgramState,
 } from './program';
 import { type Lift, LIFTS, type Session } from './types';
@@ -76,10 +76,14 @@ export async function programStates(): Promise<Record<Lift, ProgramState>> {
 /** Logged maxes, manual changes, and test results from the app, by date. */
 export async function maxHistory(lift: Lift): Promise<MaxPoint[]> {
   const manual = (await getKV<MaxPoint[]>(db, 'maxes.manual')) ?? [];
-  const state = deriveState(await getSeed(lift), await db.sessions.toArray());
-  return [...LOGGED_MAXES, ...manual, ...state.maxHistory]
-    .filter((m) => m.lift === lift)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const sessions = await db.sessions.toArray();
+  const state = deriveState(await getSeed(lift), sessions);
+  const logged = LOGGED_MAXES.filter((m) => m.lift === lift);
+  const all = [...logged, ...manual, ...state.maxHistory, ...maxesFromSessions(sessions, lift, logged[0]?.date)].filter((m) => m.lift === lift);
+  // One point per date; the hard-coded logged list wins over what the notes say.
+  const byDate = new Map<string, MaxPoint>();
+  for (const m of all) if (!byDate.has(m.date)) byDate.set(m.date, m);
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 export async function addManualMax(point: MaxPoint) {
