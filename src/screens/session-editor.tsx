@@ -1,0 +1,259 @@
+import { useState } from 'preact/hooks';
+import { BandDot, Chips, Stepper, toggle } from '../components';
+import { applyMaxRule } from '../program';
+import {
+  deleteSession, exerciseNames, INJURY_AREAS, lastSetsFor, programTargets, saveSession, SESSION_TAGS, SPLITS,
+} from '../sessions';
+import { getLoading, getPercents, useData } from '../store';
+import {
+  BAND_COLORS, type BandColor, type ExerciseEntry, type ExerciseKind, FLAGS, LIFT_NAMES, type Session, type SetEntry,
+  WAVE_TARGET, WEEK_NAMES,
+} from '../types';
+
+export function SessionEditor({ initial, isNew, onClose }: { initial: Session; isNew: boolean; onClose: () => void }) {
+  const [s, setS] = useState<Session>(() => structuredClone(initial));
+  const names = useData(exerciseNames) ?? [];
+  const targets = useData(async () => {
+    if (!s.program) return [];
+    return programTargets(s, await getPercents(s.program.lift), await getLoading());
+  }, [s.program?.lift]);
+
+  const patch = (p: Partial<Session>) => setS({ ...s, ...p });
+  const setEx = (i: number, e: ExerciseEntry) => {
+    const exercises = s.exercises.slice();
+    exercises[i] = e;
+    patch({ exercises });
+  };
+  const removeEx = (i: number) => patch({ exercises: s.exercises.filter((_, j) => j !== i) });
+  const addEx = () => patch({ exercises: [...s.exercises, { name: '', kind: 'accessory', sets: [{}] }] });
+
+  const save = async () => {
+    await saveSession(s);
+    onClose();
+  };
+  const remove = async () => {
+    if (!confirm('Delete this session? This cannot be undone (unless you have a backup).')) return;
+    await deleteSession(s.id);
+    onClose();
+  };
+
+  const p = s.program;
+  const mainIdx = s.exercises.findIndex((e) => e.kind === 'main' && e.lift === p?.lift);
+  const amrapReps = mainIdx >= 0 ? s.exercises[mainIdx].sets.filter((x) => x.amrap).at(-1)?.reps : undefined;
+
+  return (
+    <section class="editor">
+      <div class="editor-bar">
+        <button class="link" onClick={onClose}>Cancel</button>
+        <strong>{isNew ? 'New session' : 'Edit session'}</strong>
+        <button class="link strong" onClick={save}>Save</button>
+      </div>
+
+      {p && (
+        <div class="card program-card">
+          <div class="lift-head">
+            <h2 class="lift-title">{LIFT_NAMES[p.lift]}</h2>
+            <span class={`pill week-${p.week}`}>{p.week === 4 ? 'Deload' : `${p.wave} · ${WEEK_NAMES[p.week]}`}</span>
+          </div>
+          <p class="muted small">Based on max {p.max} lb. This session moves the program forward.</p>
+          {p.week === 3 && (
+            <p class="ok">
+              {amrapReps === undefined
+                ? `Enter your + set reps. Target ${WAVE_TARGET[p.wave]}.`
+                : `New max: ${applyMaxRule(p.max, p.wave, amrapReps)} lb (${amrapReps - WAVE_TARGET[p.wave] > 0 ? '+' : ''}${amrapReps - WAVE_TARGET[p.wave]} vs target)`}
+            </p>
+          )}
+        </div>
+      )}
+
+      {s.exercises.map((e, i) => (
+        <ExerciseCard
+          key={i}
+          ex={e}
+          names={names}
+          targets={i === mainIdx ? targets : undefined}
+          date={s.date}
+          onChange={(x) => setEx(i, x)}
+          onRemove={() => removeEx(i)}
+        />
+      ))}
+      <button class="btn" onClick={addEx}>+ Add exercise</button>
+
+      <h2>Session</h2>
+      <div class="card">
+        <label class="field">
+          <span>Date</span>
+          <input type="date" value={s.date} onInput={(e) => patch({ date: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label class="field">
+          <span>Split / title</span>
+          <input list="splits" value={s.title ?? ''} onInput={(e) => patch({ title: (e.target as HTMLInputElement).value })} />
+          <datalist id="splits">{SPLITS.map((x) => <option key={x} value={x} />)}</datalist>
+        </label>
+        <span class="label">Tags</span>
+        <Chips options={SESSION_TAGS} selected={s.tags} onToggle={(t) => patch({ tags: toggle(s.tags, t) })} />
+        <span class="label">How did it feel? (1–5)</span>
+        <div class="seg">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} class={s.rating === n ? 'on' : ''} onClick={() => patch({ rating: s.rating === n ? undefined : n })}>{n}</button>
+          ))}
+        </div>
+        <span class="label">Anything bother you?</span>
+        <Chips options={INJURY_AREAS} selected={s.injuries ?? []} onToggle={(t) => patch({ injuries: toggle(s.injuries, t) })} />
+        <label class="field">
+          <span>Notes</span>
+          <textarea value={s.notes ?? ''} onInput={(e) => patch({ notes: (e.target as HTMLTextAreaElement).value })} />
+        </label>
+      </div>
+
+      <button class="btn primary" onClick={save}>Save session</button>
+      {!isNew && <button class="btn danger" onClick={remove}>Delete session</button>}
+    </section>
+  );
+}
+
+const KINDS: ExerciseKind[] = ['accessory', 'warmup', 'cardio'];
+
+function ExerciseCard({
+  ex, names, targets, date, onChange, onRemove,
+}: {
+  ex: ExerciseEntry;
+  names: string[];
+  targets?: number[];
+  date: string;
+  onChange: (e: ExerciseEntry) => void;
+  onRemove: () => void;
+}) {
+  const [bandMode, setBandMode] = useState(() => ex.sets.some((x) => x.bands?.length));
+  const setSet = (i: number, x: SetEntry) => {
+    const sets = ex.sets.slice();
+    sets[i] = x;
+    onChange({ ...ex, sets });
+  };
+  const addSet = () => {
+    const last = ex.sets.at(-1);
+    const copy: SetEntry = last ? { weight: last.weight, bands: last.bands, reps: last.reps, seconds: last.seconds } : {};
+    onChange({ ...ex, sets: [...ex.sets, copy] });
+  };
+  const fillLast = async () => {
+    const sets = await lastSetsFor(ex.name, date);
+    if (sets) {
+      onChange({ ...ex, sets: sets.map((x) => ({ weight: x.weight, bands: x.bands, reps: x.reps, seconds: x.seconds })) });
+      setBandMode(sets.some((x) => x.bands?.length));
+    }
+  };
+  const isMain = ex.kind === 'main';
+
+  return (
+    <div class={`card ex-card ${ex.skipped ? 'skipped' : ''}`}>
+      {isMain ? (
+        <h3 class="ex-title">{ex.name}</h3>
+      ) : (
+        <>
+          <input
+            class="ex-name"
+            list="ex-names"
+            placeholder="Exercise (e.g. Skull crushers)"
+            value={ex.name}
+            onInput={(e) => onChange({ ...ex, name: (e.target as HTMLInputElement).value })}
+          />
+          <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
+          <div class="ex-tools">
+            <select value={ex.kind} onChange={(e) => onChange({ ...ex, kind: (e.target as HTMLSelectElement).value as ExerciseKind })}>
+              {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <button class={bandMode ? 'mini on' : 'mini'} onClick={() => setBandMode(!bandMode)}>Bands</button>
+            <button class="mini" onClick={fillLast} disabled={!ex.name.trim()}>Last time</button>
+            <button class={ex.skipped ? 'mini on' : 'mini'} onClick={() => onChange({ ...ex, skipped: !ex.skipped })}>Skipped</button>
+          </div>
+        </>
+      )}
+
+      {ex.kind === 'cardio' ? (
+        <div class="row">
+          <label class="field"><span>Miles</span>
+            <input type="number" inputMode="decimal" value={ex.cardio?.miles ?? ''} onInput={(e) => onChange({ ...ex, cardio: { ...ex.cardio, miles: Number((e.target as HTMLInputElement).value) || undefined } })} />
+          </label>
+          <label class="field"><span>Time (min)</span>
+            <input type="number" inputMode="decimal" value={ex.cardio?.seconds ? ex.cardio.seconds / 60 : ''} onInput={(e) => onChange({ ...ex, cardio: { ...ex.cardio, seconds: Math.round(Number((e.target as HTMLInputElement).value) * 60) || undefined } })} />
+          </label>
+        </div>
+      ) : (
+        ex.sets.map((x, i) => (
+          <SetRow
+            key={i}
+            n={i + 1}
+            set={x}
+            bandMode={bandMode}
+            target={targets?.[i]}
+            onChange={(y) => setSet(i, y)}
+            onRemove={() => onChange({ ...ex, sets: ex.sets.filter((_, j) => j !== i) })}
+          />
+        ))
+      )}
+
+      {ex.kind !== 'cardio' && (
+        <div class="row">
+          <button class="btn small-btn" onClick={addSet}>+ Set</button>
+          {!isMain && <button class="btn small-btn danger" onClick={onRemove}>Remove</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SetRow({
+  n, set, bandMode, target, onChange, onRemove,
+}: {
+  n: number;
+  set: SetEntry;
+  bandMode: boolean;
+  target?: number;
+  onChange: (s: SetEntry) => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div class={set.amrap ? 'set-row amrap' : 'set-row'}>
+      <div class="set-line">
+        <button class="set-n" onClick={() => setOpen(!open)} aria-label="more options">
+          {n}
+          {set.flags?.length ? '•' : ''}
+        </button>
+        {bandMode ? (
+          <div class="band-pick">
+            {BAND_COLORS.map((c) => (
+              <button
+                key={c}
+                class={set.bands?.includes(c) ? 'band on' : 'band'}
+                onClick={() => onChange({ ...set, bands: toggle(set.bands, c) as BandColor[] })}
+                aria-label={c}
+              >
+                <BandDot color={c} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Stepper wide label="weight" value={set.weight} step={5} onChange={(v) => onChange({ ...set, weight: v })} placeholder="lb" />
+        )}
+        <Stepper
+          label="reps"
+          value={set.reps}
+          onChange={(v) => onChange({ ...set, reps: v })}
+          base={target}
+          placeholder={target !== undefined ? `${target}${set.amrap ? '+' : ''}` : 'reps'}
+        />
+      </div>
+      {open && (
+        <div class="set-more">
+          <Chips options={FLAGS} selected={set.flags ?? []} onToggle={(f) => onChange({ ...set, flags: toggle(set.flags, f) })} />
+          <div class="row">
+            <label class="check"><input type="checkbox" checked={!!set.amrap} onChange={() => onChange({ ...set, amrap: !set.amrap || undefined })} /> + set (AMRAP)</label>
+            <button class="mini danger" onClick={onRemove}>Delete set</button>
+          </div>
+          <input placeholder="Set note" value={set.note ?? ''} onInput={(e) => onChange({ ...set, note: (e.target as HTMLInputElement).value || undefined })} />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -3,6 +3,10 @@ import { Today } from './screens/today';
 import { Log } from './screens/log';
 import { Progress } from './screens/progress';
 import { Settings } from './screens/settings';
+import { Import } from './screens/import';
+import { programSession } from './sessions';
+import { getLoading, getPercents, programStates } from './store';
+import type { Lift, Session } from './types';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: '🏋️' },
@@ -19,6 +23,8 @@ function tabFromHash(): TabId {
 
 export function App() {
   const [tab, setTab] = useState<TabId>(tabFromHash);
+  const [draft, setDraft] = useState<Session>();
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
@@ -32,11 +38,27 @@ export function App() {
     scrollTo(0, 0);
   };
 
+  const startDay = async (lift: Lift) => {
+    const st = (await programStates())[lift];
+    setDraft(programSession(lift, st, await getPercents(lift), await getLoading()));
+    go('log');
+  };
+
+  if (importing) {
+    return (
+      <div class="app">
+        <main class="screen">
+          <Import onClose={() => setImporting(false)} />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div class="app">
       <main class="screen">
-        {tab === 'today' && <Today onOpenSettings={() => go('settings')} onStartDay={() => go('log')} />}
-        {tab === 'log' && <Log />}
+        {tab === 'today' && <Today onOpenSettings={() => go('settings')} onStartDay={startDay} />}
+        {tab === 'log' && <Log draft={draft} onDraftUsed={() => setDraft(undefined)} onOpenImport={() => setImporting(true)} />}
         {tab === 'progress' && <Progress />}
         {tab === 'settings' && <Settings />}
       </main>

@@ -30,7 +30,7 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
       <h1>Today</h1>
       {due && (
         <button class="banner" onClick={onOpenSettings}>
-          It's been a while since your last backup. Tap to export.
+          Time to back up your data. Tap to export a copy.
         </button>
       )}
       {data &&

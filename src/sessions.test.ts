@@ -1,0 +1,30 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState } from './program';
+import { finalize, programSession, sessionSummary, setText } from './sessions';
+import { DEFAULT_LOADING } from './store';
+
+describe('program sessions', () => {
+  it('prefills the 8s test and records AMRAP reps on save', () => {
+    const st = deriveState(DEFAULT_SEEDS.bench, []);
+    const s = programSession('bench', st, DEFAULT_PERCENTS, DEFAULT_LOADING);
+    expect(s.tags).toEqual(['TEST']);
+    expect(s.exercises[0].sets.map((x) => x.weight)).toEqual([145, 175, 205, 220, 235]);
+    s.exercises[0].sets[4].reps = 10;
+    const saved = finalize(s);
+    expect(saved.program?.amrapReps).toBe(10);
+    const next = deriveState(DEFAULT_SEEDS.bench, [saved]);
+    expect(next).toMatchObject({ max: 299.5, wave: '8s', week: 4 });
+  });
+
+  it('drops empty exercises and formats sets', () => {
+    const st = deriveState(DEFAULT_SEEDS.strict, []);
+    const s = programSession('strict', st, DEFAULT_PERCENTS, DEFAULT_LOADING);
+    s.exercises.push({ name: '', kind: 'accessory', sets: [] });
+    s.exercises.push({ name: 'Push downs', kind: 'accessory', sets: [{ bands: ['black', 'blue'], reps: 10, flags: ['cheat'] }] });
+    const saved = finalize(s);
+    expect(saved.exercises).toHaveLength(2);
+    expect(setText(saved.exercises[1].sets[0])).toBe('black+blue×10 (cheat)');
+    expect(sessionSummary(saved)).toContain('Push downs black+blue×10');
+  });
+});
