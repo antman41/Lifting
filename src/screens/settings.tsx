@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { db, getKV } from '../db';
+import { backupFileName, exportAll, importAll, LAST_EXPORT_KEY, markExported } from '../backup';
+
+type Status = { kind: 'ok' | 'error'; text: string } | null;
+
+async function shareOrDownload(json: string, name: string) {
+  const file = new File([json], name, { type: 'application/json' });
+  // On iPhone the share sheet is the reliable way out of a Home Screen app ("Save to Files").
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file], title: name });
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function formatDate(iso?: string) {
+  if (!iso) return 'Never';
+  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function Settings() {
+  const [status, setStatus] = useState<Status>(null);
+  const [lastExport, setLastExport] = useState<string | undefined>();
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [counts, setCounts] = useState({ sessions: 0, bodyweight: 0 });
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const refresh = async () => {
+    setLastExport(await getKV<string>(db, LAST_EXPORT_KEY));
+    setCounts({ sessions: await db.sessions.count(), bodyweight: await db.bodyweight.count() });
+    setPersisted((await navigator.storage?.persisted?.()) ?? null);
+  };
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const onExport = async () => {
+    setStatus(null);
+    try {
+      const backup = await exportAll(db);
+      await shareOrDownload(JSON.stringify(backup, null, 2), backupFileName());
+      await markExported(db);
+      setStatus({ kind: 'ok', text: 'Backup exported.' });
+      refresh();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return; // closed the share sheet
+      setStatus({ kind: 'error', text: `Export failed: ${(e as Error).message}` });
+    }
+  };
+
+  const onImportFile = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    setStatus(null);
+    try {
+      const data = JSON.parse(await file.text());
+      const ok = confirm(
+        'Importing replaces ALL data in the app with this backup. Export first if you want to keep what is here. Continue?',
+      );
+      if (!ok) return;
+      const { counts } = await importAll(db, data);
+      setStatus({ kind: 'ok', text: `Restored ${counts.sessions} sessions and ${counts.bodyweight} weigh-ins.` });
+      refresh();
+    } catch (err) {
+      const msg = err instanceof SyntaxError ? 'That file is not valid JSON.' : (err as Error).message;
+      setStatus({ kind: 'error', text: msg });
+    }
+  };
+
+  return (
+    <section>
+      <h1>Settings</h1>
+
+      <h2>Backup</h2>
+      <div class="card">
+        <p>
+          Your data lives only on this phone. Export a backup every couple of weeks and save it to Files or iCloud
+          Drive.
+        </p>
+        <p class="muted">Last backup: {formatDate(lastExport)}</p>
+        <button class="btn primary" onClick={onExport}>
+          Export all data
+        </button>
+        <button class="btn" onClick={() => fileInput.current?.click()}>
+          Import from backup
+        </button>
+        <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImportFile} />
+        {status && <p class={status.kind === 'ok' ? 'ok' : 'error'}>{status.text}</p>}
+      </div>
+
+      <h2>Storage</h2>
+      <div class="card">
+        <p>
+          {counts.sessions} sessions, {counts.bodyweight} weigh-ins
+        </p>
+        <p class="muted">
+          {persisted === true && 'iOS has agreed to keep this data.'}
+          {persisted === false && 'iOS may clear this data if the phone runs low on space. Keep backups.'}
+          {persisted === null && 'Storage status unknown on this browser.'}
+        </p>
+      </div>
+
+      <p class="muted center">Lifting Tracker v{__APP_VERSION__}</p>
+    </section>
+  );
+}
