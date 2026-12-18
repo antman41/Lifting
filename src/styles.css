@@ -165,3 +165,22 @@ textarea.raw { min-height: 200px; font-family: ui-monospace, Menlo, monospace; f
 .preview-ex li { margin-bottom: 4px; }
 .preview-ex li.skipped { opacity: .55; text-decoration: line-through; }
 .tag { margin-left: 4px; }
+.chart { margin: 4px 0 8px; }
+.svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.svg .grid { stroke: #262c35; stroke-width: 1; }
+.svg .base { stroke: #5b6472; stroke-width: 1; }
+.svg .cross { stroke: #5b6472; stroke-width: 1; stroke-dasharray: 3 3; }
+.svg .axis { fill: #9aa4b2; font-size: 11px; }
+.tip { min-height: 24px; font-size: 15px; }
+.legend { display: flex; gap: 14px; font-size: 14px; color: var(--text); margin-bottom: 4px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.insight { padding: 10px 0; border-top: 1px solid var(--line); }
+.insight:first-of-type { border-top: 0; }
+.insight strong { display: block; }
+.stat-row { display: flex; gap: 8px; }
+.stat { flex: 1; background: #0f1216; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.stat b { display: block; font-size: 24px; }
+.stat span { font-size: 13px; color: var(--muted); }
+table.data { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.data th, table.data td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); }
+table.data th { color: var(--muted); font-weight: 600; }
