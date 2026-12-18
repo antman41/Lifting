@@ -1,3 +1,4 @@
+import { DEFAULT_EQUIPMENT, type EquipmentSettings } from './equipment';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getKV, setKV } from './db';
 import {
@@ -89,4 +90,14 @@ export async function addManualMax(point: MaxPoint) {
 export function todayISO(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+
+export async function getEquipment(): Promise<EquipmentSettings> {
+  const saved = await getKV<EquipmentSettings>(db, 'equipment');
+  return saved ?? structuredClone(DEFAULT_EQUIPMENT);
+}
+export async function saveEquipment(e: EquipmentSettings) {
+  await setKV(db, 'equipment', e);
+  notifyChange();
 }

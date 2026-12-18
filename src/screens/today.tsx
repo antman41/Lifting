@@ -2,12 +2,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { db } from '../db';
 import { backupIsDue } from '../backup';
 import { AMRAP_GUIDE, platesPerSide, prescribe } from '../program';
-import { getLoading, getPercents, programStates, useData } from '../store';
+import { allSessions, getEquipment, getLoading, getPercents, programStates, todayISO, useData } from '../store';
+import { haveSet } from '../equipment';
+import { suggest, type Suggestion } from '../suggest';
 import { type Lift, LIFT_NAMES, LIFTS, WEEK_NAMES } from '../types';
 
 export interface TodayProps {
   onOpenSettings: () => void;
-  onStartDay: (lift: Lift) => void;
+  onStartDay: (lift: Lift, accessories: Suggestion[]) => void;
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -22,7 +24,13 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
     const states = await programStates();
     const loading = await getLoading();
     const percents = { bench: await getPercents('bench'), strict: await getPercents('strict') };
-    return { states, loading, percents };
+    const equipment = await getEquipment();
+    const sessions = await allSessions();
+    const today = todayISO();
+    const suggestions = Object.fromEntries(
+      LIFTS.map((l) => [l, suggest({ lift: l, week: states[l].week, sessions, have: haveSet(equipment), dumbbellMax: equipment.dumbbellMax, today })]),
+    ) as Record<Lift, Suggestion[]>;
+    return { states, loading, percents, equipment, suggestions };
   });
 
   return (
@@ -56,11 +64,22 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
                       × {x.reps}
                       {x.amrap ? '+' : ''}
                     </span>
-                    <span class="set-plates muted">{plateText(x.weight, data.loading.bar)}</span>
+                    <span class="set-plates muted">{plateText(x.weight, data.loading.bar, data.equipment.plates)}</span>
                   </li>
                 ))}
               </ol>
-              <button class="btn primary" onClick={() => onStartDay(lift)}>
+              <details class="fold acc-fold">
+                <summary>Accessories ({data.suggestions[lift].length})</summary>
+                <ul class="acc-list">
+                  {data.suggestions[lift].map((a) => (
+                    <li key={a.exercise}>
+                      <div><strong>{a.exercise}</strong> <span class="acc-plan">{a.plan}</span></div>
+                      <div class="muted small">{a.reason}</div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              <button class="btn primary" onClick={() => onStartDay(lift, data.suggestions[lift])}>
                 Start {LIFT_NAMES[lift]} day
               </button>
             </div>
@@ -70,7 +89,7 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
   );
 }
 
-function plateText(weight: number, bar: number) {
-  const p = platesPerSide(weight, bar);
+function plateText(weight: number, bar: number, plates: number[]) {
+  const p = platesPerSide(weight, bar, [...plates].sort((a, b) => b - a));
   return p.length ? `${p.join(' + ')} /side` : 'bar';
 }

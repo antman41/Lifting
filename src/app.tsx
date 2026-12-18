@@ -7,6 +7,7 @@ import { Import } from './screens/import';
 import { programSession } from './sessions';
 import { getLoading, getPercents, programStates } from './store';
 import type { Lift, Session } from './types';
+import type { Suggestion } from './suggest';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: '🏋️' },
@@ -38,9 +39,11 @@ export function App() {
     scrollTo(0, 0);
   };
 
-  const startDay = async (lift: Lift) => {
+  const startDay = async (lift: Lift, accessories: Suggestion[]) => {
     const st = (await programStates())[lift];
-    setDraft(programSession(lift, st, await getPercents(lift), await getLoading()));
+    const s = programSession(lift, st, await getPercents(lift), await getLoading());
+    for (const a of accessories) s.exercises.push({ name: a.exercise, kind: 'accessory', sets: a.prefill.map((x) => ({ ...x })) });
+    setDraft(s);
     go('log');
   };
 
