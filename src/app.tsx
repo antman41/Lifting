@@ -3,6 +3,7 @@ import { Today } from './screens/today';
 import { Log } from './screens/log';
 import { Progress } from './screens/progress';
 import { Settings } from './screens/settings';
+import { Body } from './screens/body';
 import { Import } from './screens/import';
 import { programSession } from './sessions';
 import { getLoading, getPercents, programStates } from './store';
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: '🏋️' },
   { id: 'log', label: 'Log', icon: '📝' },
   { id: 'progress', label: 'Progress', icon: '📈' },
+  { id: 'body', label: 'Body', icon: '⚖️' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -63,6 +65,7 @@ export function App() {
         {tab === 'today' && <Today onOpenSettings={() => go('settings')} onStartDay={startDay} />}
         {tab === 'log' && <Log draft={draft} onDraftUsed={() => setDraft(undefined)} onOpenImport={() => setImporting(true)} />}
         {tab === 'progress' && <Progress />}
+        {tab === 'body' && <Body />}
         {tab === 'settings' && <Settings />}
       </main>
       <nav class="tabbar">

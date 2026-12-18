@@ -3,6 +3,15 @@
 Personal Juggernaut tracker (bench + strict press) as an installable iPhone web app.
 Data lives on the phone in IndexedDB; export/import JSON for backups.
 
+## Features
+
+- **Today**: the Juggernaut prescription for bench and strict press (your sheet's percentages, 5 lb rounding, plates per side) plus accessory suggestions.
+- **Log**: one-handed entry with steppers, band colours, flags (cheat/failed/help/barely/drop), rating, injury tags; edit and delete. Program days move the program forward; extra days don't.
+- **Import**: paste your notes, preview with a review list and date warnings, fix and re-read, then save.
+- **Progress**: maxes and the 315 goal, + set reps vs target by wave, weekly volume, accessory trends, stalls, consistency, injuries.
+- **Body**: weigh-ins, 7-day average, weekly rate, lean-gain calorie and macro targets.
+- **Settings**: program position and max, editable percentages, loading, equipment, backup export/import.
+
 ## Develop
 
     npm install

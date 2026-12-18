@@ -27,7 +27,8 @@ function ticks(min: number, max: number, n = 4): number[] {
   return out;
 }
 
-const monthLabel = (t: number) => new Date(t).toLocaleDateString([], { month: 'short', year: '2-digit' });
+const dateLabel = (t: number, span: number) =>
+  new Date(t).toLocaleDateString([], span < 75 * 86_400_000 ? { month: 'short', day: 'numeric' } : { month: 'short', year: '2-digit' });
 
 /** Line chart with tap-to-inspect. One y scale only. */
 export function LineChart({ series, height = 200, unit = '' }: { series: LineSeries[]; height?: number; unit?: string }) {
@@ -89,7 +90,7 @@ export function LineChart({ series, height = 200, unit = '' }: { series: LineSer
           </g>
         ))}
         {xt.map((v) => (
-          <text key={v} x={sx(v)} y={H - 6} class="axis" text-anchor="middle">{monthLabel(v)}</text>
+          <text key={v} x={sx(v)} y={H - 6} class="axis" text-anchor="middle">{dateLabel(v, x1 - x0)}</text>
         ))}
         {series.map((s) => (
           <g key={s.name}>
