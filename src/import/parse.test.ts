@@ -144,7 +144,7 @@ describeAll('injury words', () => {
     expect(injuriesIn('Tricep push downs 1x tricep bothered me')).toEqual(['tricep']);
     expect(injuriesIn('Hex bar deadlift 3x5 not today knees')).toEqual(['knees']);
   });
-  it('uncertain values go to review', () => {
+  (hasFixture ? it : it.skip)('uncertain values go to review', () => {
     expect(byDate('2026-03-24').review.map((r) => r.line)).toContain('28? blue wrapped seated first 10 squeeze');
   });
 });
