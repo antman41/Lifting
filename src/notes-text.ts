@@ -84,6 +84,6 @@ export function shortcutUrl(name: string, text: string): string {
 }
 
 export function runNotesShortcut(settings: NotesSettings, text: string) {
-  // Leading blank line keeps sessions separated inside the note.
-  location.href = shortcutUrl(settings.shortcutName, `\n${text}`);
+  // Notes' Append adds one line break itself; two more leave two blank lines between sessions.
+  location.href = shortcutUrl(settings.shortcutName, `\n\n${text}`);
 }
