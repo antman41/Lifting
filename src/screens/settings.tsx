@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getKV } from '../db';
 import { allToText, shareText } from '../notes-text';
-import { allSessions } from '../store';
+import { allSessions, getNotesSettings, saveNotesSettings, useData } from '../store';
+import { runNotesShortcut } from '../notes-text';
 import { ProgramSettings } from './program-settings';
 import { EquipmentSettings } from './equipment-settings';
 import { backupFileName, exportAll, importAll, LAST_EXPORT_KEY, markExported } from '../backup';
@@ -102,6 +103,8 @@ export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
         <button class="btn primary" onClick={onOpenImport}>Import my notes (paste text)</button>
       </div>
 
+      <NotesAppSettings />
+
       <h2>Backup</h2>
       <div class="card">
         <p>
@@ -136,5 +139,32 @@ export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
 
       <p class="muted center">Lifting Tracker v{__APP_VERSION__}</p>
     </section>
+  );
+}
+
+function NotesAppSettings() {
+  const n = useData(getNotesSettings);
+  if (!n) return null;
+  return (
+    <>
+      <h2>Notes app</h2>
+      <div class="card">
+        <label class="check">
+          <input type="checkbox" checked={n.autoSend} onChange={() => saveNotesSettings({ ...n, autoSend: !n.autoSend })} />
+          Add each saved session to my "Lifting [year]" note
+        </label>
+        <p class="muted small" style={{ marginTop: '8px' }}>
+          Needs the "{n.shortcutName}" Shortcut set up once in the Shortcuts app. After you tap Save, iPhone opens the Shortcut,
+          which adds the session to the bottom of "Lifting 2026" (or 2027, and so on) and creates that note if it doesn't exist yet.
+        </p>
+        <label class="field">
+          <span>Shortcut name</span>
+          <input value={n.shortcutName} onChange={(e) => saveNotesSettings({ ...n, shortcutName: (e.target as HTMLInputElement).value.trim() || 'Lifting Log' })} />
+        </label>
+        <button class="btn small-btn" onClick={() => runNotesShortcut(n, `Test from the Lifting app ${new Date().toLocaleString()}`)}>
+          Test: send a line to Notes
+        </button>
+      </div>
+    </>
   );
 }

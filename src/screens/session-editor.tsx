@@ -4,8 +4,8 @@ import { applyMaxRule } from '../program';
 import {
   deleteSession, exerciseNames, finalize, INJURY_AREAS, lastSetsFor, programTargets, saveSession, SESSION_TAGS, SPLITS,
 } from '../sessions';
-import { getLoading, getPercents, useData } from '../store';
-import { sessionToText, shareText } from '../notes-text';
+import { getLoading, getNotesSettings, getPercents, useData } from '../store';
+import { runNotesShortcut, sessionToText, shareText } from '../notes-text';
 import {
   BAND_COLORS, type BandColor, type ExerciseEntry, type ExerciseKind, FLAGS, LIFT_NAMES, type Session, type SetEntry,
   WAVE_TARGET, WEEK_NAMES,
@@ -40,6 +40,8 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     }
     await saveSession(s);
     onClose();
+    const notes = await getNotesSettings();
+    if (notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
   };
   const remove = async () => {
     if (!confirm('Delete this session? This cannot be undone (unless you have a backup).')) return;
@@ -119,6 +121,8 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       <button class="btn primary" onClick={save}>Save session</button>
       <button class="btn" onClick={async () => {
         try {
+          const notes = await getNotesSettings();
+          if (notes.autoSend) return runNotesShortcut(notes, sessionToText(finalize(s)));
           const how = await shareText(sessionToText(finalize(s)), s.date);
           if (how === 'copied') alert('Copied. Paste it into your notes.');
         } catch { /* closed the share sheet */ }

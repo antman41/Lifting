@@ -18,8 +18,8 @@ export default defineConfig({
         description: 'Personal Juggernaut lifting tracker',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0b0d10',
-        theme_color: '#0b0d10',
+        background_color: '#000000',
+        theme_color: '#000000',
         start_url: './',
         scope: './',
         icons: [

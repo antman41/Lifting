@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 
-/** Dark-mode categorical slots from the validated reference palette (slot 1 blue, slot 2 orange). */
-export const SERIES = ['#338ced', '#e76624'];
+/** Red (bench) and blue (strict): validated dark-mode slots that stay distinct for colour-blind readers. */
+export const SERIES = ['#eb6263', '#338ced'];
 
 export interface LinePoint {
   x: number;
@@ -96,7 +96,7 @@ export function LineChart({ series, height = 200, unit = '' }: { series: LineSer
           <g key={s.name}>
             <polyline fill="none" stroke={s.color} stroke-width="2" stroke-linejoin="round" points={s.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
             {s.points.map((p, i) => (
-              <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length > 40 ? 2.5 : 4} fill={s.color} stroke="#161a20" stroke-width="2" />
+              <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length > 40 ? 2.5 : 4} fill={s.color} stroke="#111111" stroke-width="2" />
             ))}
           </g>
         ))}

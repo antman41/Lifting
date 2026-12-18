@@ -1,3 +1,4 @@
+import { DEFAULT_NOTES_SETTINGS, type NotesSettings } from './notes-text';
 import { DEFAULT_EQUIPMENT, type EquipmentSettings } from './equipment';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getKV, setKV } from './db';
@@ -99,5 +100,14 @@ export async function getEquipment(): Promise<EquipmentSettings> {
 }
 export async function saveEquipment(e: EquipmentSettings) {
   await setKV(db, 'equipment', e);
+  notifyChange();
+}
+
+
+export async function getNotesSettings(): Promise<NotesSettings> {
+  return { ...DEFAULT_NOTES_SETTINGS, ...((await getKV<Partial<NotesSettings>>(db, 'notes')) ?? {}) };
+}
+export async function saveNotesSettings(n: NotesSettings) {
+  await setKV(db, 'notes', n);
   notifyChange();
 }

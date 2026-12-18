@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLog } from './import/parse';
-import { sessionToText } from './notes-text';
+import { sessionToText, shortcutUrl } from './notes-text';
 import type { Session } from './types';
 
 describe('notes text', () => {
@@ -23,5 +23,13 @@ describe('notes text', () => {
     expect(back.exercises.find((e) => e.name === 'Push downs')!.sets[0]).toMatchObject({ bands: ['black', 'blue'], reps: 10, flags: ['cheat'] });
     expect(back.exercises.find((e) => e.name.startsWith('Hutch'))!.skipped).toBe(true);
     expect(back.rating).toBe(5);
+  });
+});
+
+describe('shortcut url', () => {
+  it('encodes name and text', () => {
+    expect(shortcutUrl('Lifting Log', '12/16/26 Bench\n215 got 10')).toBe(
+      'shortcuts://run-shortcut?name=Lifting%20Log&input=text&text=12%2F16%2F26%20Bench%0A215%20got%2010',
+    );
   });
 });

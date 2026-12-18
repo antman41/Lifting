@@ -65,3 +65,24 @@ export async function shareText(text: string, title: string): Promise<'shared' |
   await navigator.clipboard.writeText(text);
   return 'copied';
 }
+
+export interface NotesSettings {
+  /** Run the Shortcut after every save. */
+  autoSend: boolean;
+  shortcutName: string;
+}
+export const DEFAULT_NOTES_SETTINGS: NotesSettings = { autoSend: false, shortcutName: 'Lifting Log' };
+
+/**
+ * Apple's documented URL for running a shortcut with text input:
+ * shortcuts://run-shortcut?name=NAME&input=text&text=TEXT
+ * The Shortcut appends the text to the "Lifting <year>" note, creating it if needed.
+ */
+export function shortcutUrl(name: string, text: string): string {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(text)}`;
+}
+
+export function runNotesShortcut(settings: NotesSettings, text: string) {
+  // Leading blank line keeps sessions separated inside the note.
+  location.href = shortcutUrl(settings.shortcutName, `\n${text}`);
+}
