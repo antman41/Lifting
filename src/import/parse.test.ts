@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { describe as describeAll, expect, it } from 'vitest';
 import { injuriesIn, parseLog, parseScheme } from './parse';
 import type { Session } from '../types';
 
-const text = readFileSync(new URL('./fixture.txt', import.meta.url), 'utf8');
+// The fixture is an excerpt of real training notes, kept out of the public repo (see .gitignore).
+const fixtureUrl = new URL('./fixture.txt', import.meta.url);
+const hasFixture = existsSync(fixtureUrl);
+const describe = hasFixture ? describeAll : describeAll.skip;
+const text = hasFixture ? readFileSync(fixtureUrl, 'utf8') : '';
 const parsed = parseLog(text, '2026-12-18T00:00:00.000Z', 2026);
 const byDate = (d: string, nth = 0) => parsed.filter((p) => p.session.date === d)[nth];
 const main = (s: Session) => s.exercises.find((e) => e.kind === 'main')!;
@@ -130,6 +134,9 @@ describe('session extras', () => {
     expect(byDate('2026-02-01').session.rating).toBe(5);
     expect(byDate('2026-02-01').session.ratingNote).toMatch(/watched Sam/);
   });
+});
+
+describeAll('injury words', () => {
   it('does not read split names or warmups as injuries', () => {
     expect(injuriesIn("Back and Bi's")).toEqual([]);
     expect(injuriesIn('Shoulder cars x2')).toEqual([]);
@@ -142,7 +149,7 @@ describe('session extras', () => {
   });
 });
 
-describe('scheme', () => {
+describeAll('scheme', () => {
   it('reads common headers', () => {
     expect(parseScheme('3x 8 95 lb', 'Squat', false).slots[0]).toMatchObject({ weight: 95, reps: 8 });
     expect(parseScheme('4x 8+ 95lb 12', 'Strict press', true).slots.at(-1)).toMatchObject({ weight: 95, reps: 12, plus: true });
