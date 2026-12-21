@@ -80,6 +80,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
+      {isNew && <RestTimer now={now} />}
 
       {p && (
         <div class="card program-card">
@@ -339,4 +340,37 @@ function clock(sec: number) {
   const m = Math.floor((sec % 3600) / 60);
   const ss = String(sec % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+const REST_KEY = 'restSeconds';
+
+/**
+ * Rest timer: counts down from the set length (default 3:00, adjustable, remembered).
+ * At zero the screen flashes and keeps flashing, counting the extra time, until Restart is tapped.
+ */
+function RestTimer({ now }: { now: number }) {
+  const [length, setLength] = useState(() => Number(localStorage.getItem(REST_KEY)) || 180);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const left = length - Math.floor((now - startedAt) / 1000);
+  const done = left <= 0;
+  const adjust = (d: number) => {
+    const next = Math.max(15, Math.min(15 * 60, length + d));
+    setLength(next);
+    localStorage.setItem(REST_KEY, String(next));
+  };
+  return (
+    <>
+      {done && <div class="rest-flash" aria-hidden="true" />}
+      <div class={done ? 'rest-bar done' : 'rest-bar'}>
+        <div class="rest-time">
+          <span class="muted small">{done ? 'Rest over' : 'Rest'}</span>
+          <b>{done ? `+${clock(-left)}` : clock(left)}</b>
+        </div>
+        <button class="mini" onClick={() => adjust(-30)} aria-label="30 seconds shorter">−30s</button>
+        <span class="rest-len muted small">{clock(length)}</span>
+        <button class="mini" onClick={() => adjust(30)} aria-label="30 seconds longer">+30s</button>
+        <button class={done ? 'mini on' : 'mini'} onClick={() => setStartedAt(Date.now())}>Restart</button>
+      </div>
+    </>
+  );
 }

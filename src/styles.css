@@ -123,6 +123,14 @@ details.fold[open] > summary::after { content: '▾'; }
 
 .editor-title { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .session-clock { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.rest-bar { position: sticky; top: calc(env(safe-area-inset-top) + 64px); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.rest-bar.done { border-color: var(--accent); }
+.rest-time { display: flex; flex-direction: column; flex: 1; line-height: 1.1; }
+.rest-time b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.rest-bar.done .rest-time b { color: var(--accent); }
+.rest-len { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.rest-flash { position: fixed; inset: 0; z-index: 50; pointer-events: none; background: var(--accent); animation: rest-flash 1.2s ease-in-out infinite; }
+@keyframes rest-flash { 0%, 100% { opacity: 0; } 15% { opacity: .55; } 40% { opacity: 0; } }
 .editor-bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top) + 6px) 0 10px; background: var(--bg); }
 .link { background: none; border: 0; color: var(--accent); font: inherit; min-height: 44px; padding: 0 4px; }
 .link.strong { font-weight: 700; }
