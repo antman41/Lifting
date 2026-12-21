@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getKV } from '../db';
 import { allToText, shareText } from '../notes-text';
-import { allSessions, getNotesSettings, saveNotesSettings, useData } from '../store';
+import { allSessions, getNotesSettings, notifyChange, saveNotesSettings, useData } from '../store';
 import { runNotesShortcut } from '../notes-text';
 import { ProgramSettings } from './program-settings';
 import { EquipmentSettings } from './equipment-settings';
@@ -82,6 +82,7 @@ export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
       );
       if (!ok) return;
       const { counts } = await importAll(db, data);
+      notifyChange();
       setStatus({ kind: 'ok', text: `Restored ${counts.sessions} sessions and ${counts.bodyweight} weigh-ins.` });
       refresh();
     } catch (err) {

@@ -4,24 +4,24 @@ import {
   recurringInjuries, toTime, waveStats, weeklyVolume,
 } from '../analysis';
 import { BarChart, LineChart, SERIES } from '../charts';
+import { db, getKV } from '../db';
 import { allSessions, maxHistory, programStates, todayISO, useData } from '../store';
 import { type Lift, LIFT_NAMES, LIFTS } from '../types';
 import { formatDate } from './log';
-
-const GOAL = { bench: 315 } as Partial<Record<Lift, number>>;
 
 export function Progress() {
   const data = useData(async () => {
     const sessions = await allSessions();
     const history = { bench: await maxHistory('bench'), strict: await maxHistory('strict') };
     const states = await programStates();
-    return { sessions, history, states };
+    const goal = await getKV<number>(db, 'goal.bench');
+    return { sessions, history, states, goal };
   });
   const [lift, setLift] = useState<Lift>('bench');
   const [acc, setAcc] = useState<string>('');
 
   if (!data) return <section><h1>Progress</h1></section>;
-  const { sessions, history, states } = data;
+  const { sessions, history, states, goal } = data;
   const today = todayISO();
   const amraps = amrapPoints(sessions);
   const accs = accessoryList(sessions).filter((a) => a.sessions >= 3);
@@ -47,7 +47,7 @@ export function Progress() {
             </div>
           ))}
         </div>
-        <GoalLine history={history.bench} goal={GOAL.bench!} />
+        {goal && <GoalLine history={history.bench} goal={goal} />}
         <LineChart
           unit=""
           series={LIFTS.map((l, i) => ({

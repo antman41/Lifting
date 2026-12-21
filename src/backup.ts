@@ -1,7 +1,10 @@
-import { type LiftingDB, TABLES, type TableName, getKV, setKV } from './db';
+import { fillLegacyDefaults } from './legacy';
+import { type KeyValue, type LiftingDB, TABLES, type TableName, getKV, setKV } from './db';
 
 export const APP_ID = 'lifting-tracker';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+/** The friend link belongs to this phone: its key never goes into a backup file or comes out of one. */
+const isLinkRow = (row: unknown) => String((row as KeyValue).key ?? '').startsWith('link.');
 export const LAST_EXPORT_KEY = 'meta.lastExportAt';
 export const BACKUP_REMINDER_DAYS = 14;
 
@@ -16,6 +19,7 @@ export async function exportAll(d: LiftingDB, now = new Date()): Promise<Backup>
   const tables = {} as Record<TableName, unknown[]>;
   await d.transaction('r', TABLES.map((t) => d.table(t)), async () => {
     for (const t of TABLES) tables[t] = await d.table(t).toArray();
+    tables.kv = tables.kv.filter((r) => !isLinkRow(r));
   });
   return { app: APP_ID, schemaVersion: SCHEMA_VERSION, exportedAt: now.toISOString(), tables };
 }
@@ -52,12 +56,15 @@ export async function importAll(d: LiftingDB, data: unknown): Promise<ImportSumm
   const b = data as Backup;
   const counts = {} as Record<TableName, number>;
   await d.transaction('rw', TABLES.map((t) => d.table(t)), async () => {
+    const link = (await d.kv.toArray()).filter(isLinkRow);
     for (const t of TABLES) {
-      const rows = (b.tables[t] ?? []) as object[];
+      const rows = ((b.tables[t] ?? []) as object[]).filter((r) => t !== 'kv' || !isLinkRow(r));
       await d.table(t).clear();
       await d.table(t).bulkPut(rows);
       counts[t] = rows.length;
     }
+    await d.kv.bulkPut(link);
+    if (b.schemaVersion < 2) await fillLegacyDefaults(d.kv);
   });
   return { counts };
 }

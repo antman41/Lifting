@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { fillLegacyDefaults } from './legacy';
 import type { Session } from './types';
 
 export type { Session };
@@ -26,6 +27,8 @@ export class LiftingDB extends Dexie {
       kv: 'key',
       bodyweight: 'id, date',
     });
+    // Runs only on databases made by version 1, never on a new install.
+    this.version(2).upgrade((tx) => fillLegacyDefaults(tx.table<KeyValue, string>('kv')));
   }
 }
 

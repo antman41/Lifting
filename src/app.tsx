@@ -4,9 +4,11 @@ import { Log } from './screens/log';
 import { Progress } from './screens/progress';
 import { Settings } from './screens/settings';
 import { Body } from './screens/body';
+import { Friend } from './screens/friend';
+import { Setup } from './screens/setup';
 import { Import } from './screens/import';
 import { programSession } from './sessions';
-import { allSessions, getLoading, getPercents, programStates } from './store';
+import { allSessions, getLoading, getPercents, needsSetup, programStates, useData } from './store';
 import type { Lift, Session } from './types';
 import type { Suggestion } from './suggest';
 
@@ -14,6 +16,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: '🏋️' },
   { id: 'log', label: 'Log', icon: '📝' },
   { id: 'progress', label: 'Progress', icon: '📈' },
+  { id: 'friend', label: 'Friend', icon: '🤝' },
   { id: 'body', label: 'Body', icon: '⚖️' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ] as const;
@@ -27,6 +30,7 @@ function tabFromHash(): TabId {
 export function App() {
   const [tab, setTab] = useState<TabId>(tabFromHash);
   const [draft, setDraft] = useState<Session>();
+  const setup = useData(needsSetup);
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
@@ -49,6 +53,15 @@ export function App() {
     go('log');
   };
 
+  if (setup === undefined) return null;
+  if (setup) {
+    return (
+      <div class="app">
+        <main class="screen"><Setup /></main>
+      </div>
+    );
+  }
+
   if (importing) {
     return (
       <div class="app">
@@ -65,6 +78,7 @@ export function App() {
         {tab === 'today' && <Today onOpenSettings={() => go('settings')} onStartDay={startDay} />}
         {tab === 'log' && <Log draft={draft} onDraftUsed={() => setDraft(undefined)} onOpenImport={() => setImporting(true)} />}
         {tab === 'progress' && <Progress />}
+        {tab === 'friend' && <Friend />}
         {tab === 'body' && <Body />}
         {tab === 'settings' && <Settings onOpenImport={() => setImporting(true)} />}
       </main>

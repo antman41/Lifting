@@ -1,0 +1,13 @@
+name: Check friend link
+on:
+  workflow_dispatch:
+  push:
+    paths: ['worker/**', 'scripts/check-link.mjs', '.github/workflows/check-link.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-link.mjs
