@@ -58,6 +58,8 @@ export interface PrescribedSet {
   reps: number;
   amrap: boolean;
   pct: number;
+  /** The unrounded weight (max × %), to one decimal. */
+  exact: number;
 }
 
 export function prescribe(
@@ -71,7 +73,8 @@ export function prescribe(
   const out: PrescribedSet[] = [];
   for (const row of template(table, wave, week)) {
     for (let i = 0; i < row.sets; i++) {
-      out.push({ weight: roundLoad((max * row.pct) / 100, increment, bar), reps: row.reps, amrap: !!row.amrap, pct: row.pct });
+      const exact = Math.round(max * row.pct * 10 / 100) / 10;
+      out.push({ weight: roundLoad((max * row.pct) / 100, increment, bar), reps: row.reps, amrap: !!row.amrap, pct: row.pct, exact });
     }
   }
   return out;

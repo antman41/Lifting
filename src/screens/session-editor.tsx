@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { BandDot, Chips, Stepper, toggle } from '../components';
 import { applyMaxRule } from '../program';
 import {
-  deleteSession, exerciseNames, finalize, INJURY_AREAS, lastSetsFor, programTargets, saveSession, SESSION_TAGS, SPLITS,
+  deleteSession, exerciseNames, finalize, INJURY_AREAS, lastSetsFor, programHints, programTargets, saveSession, SESSION_TAGS, SPLITS,
 } from '../sessions';
 import { getLoading, getNotesSettings, getPercents, useData } from '../store';
 import { runNotesShortcut, sessionToText, shareText } from '../notes-text';
@@ -17,6 +17,10 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
   const targets = useData(async () => {
     if (!s.program) return [];
     return programTargets(s, await getPercents(s.program.lift), await getLoading());
+  }, [s.program?.lift]);
+  const hints = useData(async () => {
+    if (!s.program) return [];
+    return programHints(s, await getPercents(s.program.lift), await getLoading());
   }, [s.program?.lift]);
 
   const patch = (p: Partial<Session>) => setS({ ...s, ...p });
@@ -84,6 +88,8 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
           ex={e}
           names={names}
           targets={i === mainIdx ? targets : undefined}
+          hints={i === mainIdx ? hints : undefined}
+          startOpen={i === mainIdx || e.kind === 'main' || !e.name}
           date={s.date}
           canSuperset={i > 0 && s.exercises[i - 1].kind !== 'warmup' && s.exercises[i - 1].kind !== 'cardio'}
           onChange={(x) => setEx(i, x)}
@@ -136,11 +142,13 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
 const KINDS: ExerciseKind[] = ['accessory', 'warmup', 'cardio'];
 
 function ExerciseCard({
-  ex, names, targets, date, canSuperset, onChange, onRemove,
+  ex, names, targets, hints, startOpen, date, canSuperset, onChange, onRemove,
 }: {
   ex: ExerciseEntry;
   names: string[];
   targets?: number[];
+  hints?: { pct: number; exact: number }[];
+  startOpen: boolean;
   date: string;
   canSuperset: boolean;
   onChange: (e: ExerciseEntry) => void;
@@ -165,6 +173,20 @@ function ExerciseCard({
     }
   };
   const isMain = ex.kind === 'main';
+  const [open, setOpen] = useState(startOpen);
+  const done = ex.sets.filter((x) => x.reps !== undefined || x.seconds !== undefined).length;
+  const top = ex.sets.filter((x) => x.weight).at(-1);
+  const summary = ex.skipped ? 'Skipped' : `${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}${top ? ` · up to ${top.weight} lb` : ''}${done ? ` · ${done} filled in` : ''}`;
+
+  if (!open) {
+    return (
+      <button class={`card ex-card ex-collapsed ${ex.skipped ? 'skipped' : ''} ${ex.superset && canSuperset ? 'superset' : ''}`} onClick={() => setOpen(true)}>
+        <span class="ex-collapsed-name">{ex.name || 'New exercise'}</span>
+        <span class="muted small">{ex.note?.startsWith('Plan: ') ? ex.note : summary}</span>
+        <span class="ex-chevron" aria-hidden="true">▸</span>
+      </button>
+    );
+  }
 
   return (
     <div class={`card ex-card ${ex.skipped ? 'skipped' : ''} ${ex.superset && canSuperset ? 'superset' : ''}`}>
@@ -173,6 +195,7 @@ function ExerciseCard({
         <h3 class="ex-title">{ex.name}</h3>
       ) : (
         <>
+          <button class="ex-close" onClick={() => setOpen(false)} aria-label="Collapse">▾ Done with this one</button>
           <input
             class="ex-name"
             list="ex-names"
@@ -218,6 +241,7 @@ function ExerciseCard({
             set={x}
             bandMode={bandMode}
             target={targets?.[i] ?? x.target}
+            hint={hints?.[i]}
             onChange={(y) => setSet(i, y)}
             onRemove={() => onChange({ ...ex, sets: ex.sets.filter((_, j) => j !== i) })}
           />
@@ -235,9 +259,10 @@ function ExerciseCard({
 }
 
 function SetRow({
-  n, set, bandMode, target, onChange, onRemove,
+  n, set, bandMode, target, hint, onChange, onRemove,
 }: {
   n: number;
+  hint?: { pct: number; exact: number };
   set: SetEntry;
   bandMode: boolean;
   target?: number;
@@ -252,7 +277,20 @@ function SetRow({
           {n}
           {set.flags?.length ? '•' : ''}
         </button>
-        {bandMode ? (
+        {bandMode ? null : (
+          <Stepper wide label="weight" value={set.weight} step={5} onChange={(v) => onChange({ ...set, weight: v })} placeholder="lb" />
+        )}
+        {bandMode && <span class="band-label">{set.bands?.length ? set.bands.join(' + ') : 'Pick bands'}</span>}
+        <Stepper
+          label="reps"
+          value={set.reps}
+          onChange={(v) => onChange({ ...set, reps: v })}
+          base={target}
+          placeholder={target !== undefined ? `${target}${set.amrap ? '+' : ''}` : 'reps'}
+        />
+      </div>
+      {hint && <div class="set-hint">{Number.isInteger(hint.pct) ? hint.pct : hint.pct.toFixed(1)}% of max · exact {hint.exact} lb</div>}
+      {bandMode && (
           <div class="band-pick">
             {BAND_COLORS.map((c) => (
               <button
@@ -265,17 +303,7 @@ function SetRow({
               </button>
             ))}
           </div>
-        ) : (
-          <Stepper wide label="weight" value={set.weight} step={5} onChange={(v) => onChange({ ...set, weight: v })} placeholder="lb" />
-        )}
-        <Stepper
-          label="reps"
-          value={set.reps}
-          onChange={(v) => onChange({ ...set, reps: v })}
-          base={target}
-          placeholder={target !== undefined ? `${target}${set.amrap ? '+' : ''}` : 'reps'}
-        />
-      </div>
+      )}
       {open && (
         <div class="set-more">
           <Chips options={FLAGS} selected={set.flags ?? []} onToggle={(f) => onChange({ ...set, flags: toggle(set.flags, f) })} />

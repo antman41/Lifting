@@ -27,6 +27,12 @@ export function programSession(lift: Lift, st: ProgramState, table: PercentTable
   };
 }
 
+/** Percent of max and the unrounded weight for each prescribed set. */
+export function programHints(s: Session, table: PercentTable, loading: LoadingSettings): { pct: number; exact: number }[] {
+  if (!s.program) return [];
+  return prescribe(table, s.program.max, s.program.wave, s.program.week, loading.increment, loading.bar).map((p) => ({ pct: p.pct, exact: p.exact }));
+}
+
 /** Target reps for each prescribed set, so the editor can show "8+" next to the AMRAP set. */
 export function programTargets(s: Session, table: PercentTable, loading: LoadingSettings): number[] {
   if (!s.program) return [];

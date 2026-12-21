@@ -70,7 +70,17 @@ p { margin: 0 0 12px; line-height: 1.4; }
 .sets { list-style: none; padding: 0; margin: 8px 0 4px; }
 .set { display: grid; grid-template-columns: 64px 64px 1fr; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
 .set:first-child { border-top: 0; }
-.set-weight { font-size: 24px; font-weight: 700; }
+.set-weight { font-size: 24px; font-weight: 700; display: flex; flex-direction: column; line-height: 1.1; }
+.set-exact { font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.set.amrap .set-exact { color: var(--muted); }
+.set-hint { font-size: 13px; color: var(--muted); margin: 2px 0 0 48px; }
+.band-label { flex: 1; font-size: 15px; color: var(--muted); text-transform: capitalize; }
+.ex-collapsed { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; width: 100%; text-align: left; color: var(--text); font: inherit; min-height: 64px; column-gap: 8px; }
+.ex-collapsed-name { font-weight: 700; font-size: 18px; }
+.ex-collapsed .muted { grid-column: 1; }
+.ex-chevron { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--accent); font-size: 20px; }
+.ex-close { background: none; border: none; color: var(--accent); font: inherit; font-weight: 600; min-height: 40px; padding: 0; margin-bottom: 4px; }
+.month-head { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 4px 6px; list-style: none; }
 .set-reps { font-size: 20px; }
 .set-plates { font-size: 14px; text-align: right; }
 .set.amrap .set-weight, .set.amrap .set-reps { color: var(--accent); }
@@ -136,8 +146,8 @@ details.fold[open] > summary::after { content: '▾'; }
 .stepper button:first-child { border-radius: 12px 0 0 12px; }
 .stepper button:last-child { border-radius: 0 12px 12px 0; }
 .stepper input { border-radius: 0; text-align: center; font-weight: 700; font-size: 20px; min-width: 0; padding: 4px; border-left: 0; border-right: 0; }
-.band-pick { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
-.band { width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 2px; }
+.band-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 48px; }
+.band { width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 2px; }
 .band.on { border-color: var(--text); }
 .band-dot { display: inline-block; width: 100%; height: 100%; border-radius: 50%; border: 1px solid #555; vertical-align: middle; }
 .set-more { padding: 8px 0 0 48px; }

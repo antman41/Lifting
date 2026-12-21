@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { allSessions, useData } from '../store';
 import { sessionHeadline, sessionSummary } from '../sessions';
@@ -33,6 +34,7 @@ export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
   const list = (sessions ?? [])
     .slice()
     .reverse()
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.order - a.order))
     .filter((s) => !q || JSON.stringify(s).toLowerCase().includes(q));
 
   return (
@@ -48,7 +50,11 @@ export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
       <input class="search" type="search" placeholder="Search sessions" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
       {list.length === 0 && <p class="muted">No sessions yet.</p>}
       <ul class="session-list">
-        {list.slice(0, shown).map((s) => (
+        {list.slice(0, shown).map((s, i, arr) => (
+          <Fragment key={s.id}>
+          {(i === 0 || arr[i - 1].date.slice(0, 7) !== s.date.slice(0, 7)) && (
+            <li key={`m-${s.date.slice(0, 7)}`} class="month-head">{monthName(s.date)}</li>
+          )}
           <li key={s.id}>
             <button class="session-row" onClick={() => setEditing({ session: s, isNew: false })}>
               <div class="session-top">
@@ -65,6 +71,7 @@ export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
               ) : null}
             </button>
           </li>
+          </Fragment>
         ))}
       </ul>
       {list.length > shown && (
@@ -77,4 +84,9 @@ export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
 export function formatDate(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString([], { month: 'short', day: 'numeric', year: '2-digit' });
+}
+
+function monthName(iso: string) {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' });
 }

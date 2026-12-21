@@ -59,7 +59,10 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
               <ol class="sets">
                 {sets.map((x, i) => (
                   <li key={i} class={x.amrap ? 'set amrap' : 'set'}>
-                    <span class="set-weight">{x.weight}</span>
+                    <span class="set-weight">
+                      {x.weight}
+                      <span class="set-exact">{fmt(x.pct)}% · {fmt(x.exact)}</span>
+                    </span>
                     <span class="set-reps">
                       × {x.reps}
                       {x.amrap ? '+' : ''}
