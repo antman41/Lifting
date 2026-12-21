@@ -167,7 +167,6 @@ export function deriveState(seed: ProgramSeed, sessions: Session[]): ProgramStat
   return { lift: seed.lift, ...pos, max, maxHistory };
 }
 
-/** Maxes Anthony logged (11/23/26 strict corrected from 168 to 169). */
 /** Test-day AMRAP percentage by wave target (his sheet): 10s 75%, 8s 80%, 5s 85%, 3s 90%. */
 const TEST_PCT: Record<number, number> = { 10: 0.75, 8: 0.8, 5: 0.85, 3: 0.9 };
 
@@ -226,6 +225,7 @@ export function maxesFromSessions(sessions: Session[], lift: Lift, firstLogged?:
   return out;
 }
 
+/** Maxes Anthony logged (11/23/26 strict corrected from 168 to 169). Used only by legacy.ts. */
 export const LOGGED_MAXES: MaxPoint[] = [
   { lift: 'bench', date: '2026-05-21', max: 279.4, source: 'logged' },
   { lift: 'bench', date: '2026-06-17', max: 279.4, source: 'logged' },
@@ -242,7 +242,7 @@ export const LOGGED_MAXES: MaxPoint[] = [
   { lift: 'strict', date: '2026-11-23', max: 169, source: 'logged', note: 'Written as 168; corrected to 169 by the rule' },
 ];
 
-/** Both lifts finished 8s intensification on 12/14 and 12/16/26; next is the 8s test. */
+/** Used only to fill in data from version 1 (see legacy.ts). Both lifts finished 8s intensification on 12/14 and 12/16/26; next is the 8s test. */
 export const DEFAULT_SEEDS: Record<Lift, ProgramSeed> = {
   bench: { lift: 'bench', max: 294.5, wave: '8s', week: 3, setAt: '2026-12-18T00:00:00.000Z' },
   strict: { lift: 'strict', max: 169, wave: '8s', week: 3, setAt: '2026-12-18T00:00:00.000Z' },

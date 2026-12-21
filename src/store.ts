@@ -3,7 +3,7 @@ import { DEFAULT_EQUIPMENT, type EquipmentSettings } from './equipment';
 import { useEffect, useState } from 'preact/hooks';
 import { db, getKV, setKV } from './db';
 import {
-  DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState, LOGGED_MAXES, maxesFromSessions, type MaxPoint, type PercentTable,
+  DEFAULT_PERCENTS, deriveState, maxesFromSessions, type MaxPoint, type PercentTable,
   type ProgramSeed, type ProgramState,
 } from './program';
 import { type Lift, LIFTS, type Session } from './types';
@@ -13,6 +13,11 @@ const CHANGE = 'lifting-db-change';
 /** Call after any write so screens that read data refresh. */
 export function notifyChange() {
   dispatchEvent(new Event(CHANGE));
+}
+
+/** Calls `fn` after every write. */
+export function onDataChange(fn: () => void) {
+  addEventListener(CHANGE, fn);
 }
 
 /** Runs an async loader now and again whenever data changes. */
@@ -46,7 +51,12 @@ export async function savePercents(lift: Lift, table: PercentTable) {
 }
 
 export async function getSeed(lift: Lift): Promise<ProgramSeed> {
-  return (await getKV<ProgramSeed>(db, `seed.${lift}`)) ?? DEFAULT_SEEDS[lift];
+  return (await getKV<ProgramSeed>(db, `seed.${lift}`)) ?? { lift, max: 0, wave: '10s', week: 1, setAt: '' };
+}
+/** True on a new install, before the maxes are entered. */
+export async function needsSetup(): Promise<boolean> {
+  for (const lift of LIFTS) if (!(await getKV(db, `seed.${lift}`))) return true;
+  return false;
 }
 export async function saveSeed(seed: ProgramSeed) {
   await setKV(db, `seed.${seed.lift}`, seed);
@@ -78,16 +88,17 @@ export async function maxHistory(lift: Lift): Promise<MaxPoint[]> {
   const manual = (await getKV<MaxPoint[]>(db, 'maxes.manual')) ?? [];
   const sessions = await db.sessions.toArray();
   const state = deriveState(await getSeed(lift), sessions);
-  const logged = LOGGED_MAXES.filter((m) => m.lift === lift);
+  const logged = ((await getKV<MaxPoint[]>(db, 'maxes.logged')) ?? []).filter((m) => m.lift === lift);
   const all = [...logged, ...manual, ...state.maxHistory, ...maxesFromSessions(sessions, lift, logged[0]?.date)].filter((m) => m.lift === lift);
-  // One point per date; the hard-coded logged list wins over what the notes say.
+  // One point per date; the logged list wins over what the notes say.
   const byDate = new Map<string, MaxPoint>();
   for (const m of all) if (!byDate.has(m.date)) byDate.set(m.date, m);
   return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 export async function addManualMax(point: MaxPoint) {
-  const manual = (await getKV<MaxPoint[]>(db, 'maxes.manual')) ?? [];
+  // A second change on the same day corrects the first one.
+  const manual = ((await getKV<MaxPoint[]>(db, 'maxes.manual')) ?? []).filter((m) => m.lift !== point.lift || m.date !== point.date);
   manual.push(point);
   await setKV(db, 'maxes.manual', manual);
 }
