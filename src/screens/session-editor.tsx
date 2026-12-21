@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { BandDot, Chips, Stepper, toggle } from '../components';
 import { applyMaxRule } from '../program';
 import {
@@ -14,6 +14,15 @@ import {
 export function SessionEditor({ initial, isNew, onClose }: { initial: Session; isNew: boolean; onClose: () => void }) {
   const [s, setS] = useState<Session>(() => structuredClone(initial));
   const names = useData(exerciseNames) ?? [];
+  // Session clock: starts the moment a new session opens.
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isNew) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [isNew]);
+  const elapsed = Math.floor((now - startedAt) / 1000);
   const targets = useData(async () => {
     if (!s.program) return [];
     return programTargets(s, await getPercents(s.program.lift), await getLoading());
@@ -42,7 +51,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       );
       if (!ok) return;
     }
-    await saveSession(s);
+    await saveSession(isNew ? { ...s, durationSec: Math.floor((Date.now() - startedAt) / 1000) } : s);
     onClose();
     const notes = await getNotesSettings();
     if (notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
@@ -61,7 +70,14 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     <section class="editor">
       <div class="editor-bar">
         <button class="link" onClick={onClose}>Cancel</button>
-        <strong>{isNew ? 'New session' : 'Edit session'}</strong>
+        <div class="editor-title">
+          <strong>{isNew ? 'New session' : 'Edit session'}</strong>
+          {isNew ? (
+            <span class="session-clock" aria-label="Session time">{clock(elapsed)}</span>
+          ) : s.durationSec ? (
+            <span class="muted small">Took {clock(s.durationSec)}</span>
+          ) : null}
+        </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
 
@@ -316,4 +332,11 @@ function SetRow({
       )}
     </div>
   );
+}
+
+function clock(sec: number) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const ss = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }

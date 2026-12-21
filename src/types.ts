@@ -81,4 +81,6 @@ export interface Session {
   source?: 'app' | 'import';
   /** Import warnings shown again in the log (e.g. out-of-order date). */
   importFlags?: string[];
+  /** How long the session took, from tapping start to Save (seconds). */
+  durationSec?: number;
 }

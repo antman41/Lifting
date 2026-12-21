@@ -121,6 +121,8 @@ details.fold[open] > summary::after { content: '▾'; }
 .tag.injury { background: #3b1111; color: #fca5a5; }
 .tag.warn { background: #3a2a08; color: #fcd34d; }
 
+.editor-title { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.session-clock { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .editor-bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top) + 6px) 0 10px; background: var(--bg); }
 .link { background: none; border: 0; color: var(--accent); font: inherit; min-height: 44px; padding: 0 4px; }
 .link.strong { font-weight: 700; }
