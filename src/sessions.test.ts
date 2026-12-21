@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState } from './program';
-import { finalize, programSession, sessionSummary, setText } from './sessions';
+import { exerciseTimes, finalize, leadingWarmups, programSession, sessionSummary, setOrder, setText } from './sessions';
+import type { Session } from './types';
 import { DEFAULT_LOADING } from './store';
 
 describe('program sessions', () => {
@@ -9,12 +10,44 @@ describe('program sessions', () => {
     const st = deriveState(DEFAULT_SEEDS.bench, []);
     const s = programSession('bench', st, DEFAULT_PERCENTS, DEFAULT_LOADING);
     expect(s.tags).toEqual(['TEST']);
-    expect(s.exercises[0].sets.map((x) => x.weight)).toEqual([145, 175, 205, 220, 235]);
-    s.exercises[0].sets[4].reps = 10;
+    expect(s.exercises[0].sets.map((x) => x.weight)).toEqual([45, 90, 120, 145, 175, 205, 220, 235]);
+    expect(leadingWarmups(s.exercises[0])).toBe(3);
+    s.exercises[0].sets[7].reps = 10;
     const saved = finalize(s);
     expect(saved.program?.amrapReps).toBe(10);
     const next = deriveState(DEFAULT_SEEDS.bench, [saved]);
     expect(next).toMatchObject({ max: 299.5, wave: '8s', week: 4 });
+  });
+
+  it('copies his usual mobility warm-ups and drops the unchecked ones on save', () => {
+    const old: Session = {
+      id: 'o', date: '2025-02-26', order: 0, createdAt: '', tags: [],
+      exercises: [
+        { name: 'Spider 3x3', kind: 'warmup', sets: [] },
+        { name: 'Bench WU 3x5', kind: 'warmup', lift: 'bench', sets: [] },
+        { name: 'Bench', kind: 'main', lift: 'bench', sets: [{ weight: 225, reps: 4 }] },
+      ],
+    };
+    const s = programSession('bench', deriveState(DEFAULT_SEEDS.bench, []), DEFAULT_PERCENTS, DEFAULT_LOADING, [old]);
+    expect(s.exercises.map((e) => e.name)).toEqual(['Spider 3x3', 'Bench']);
+    expect(finalize(s).exercises.map((e) => e.name)).toEqual(['Bench']);
+    s.exercises[0].skipped = undefined;
+    expect(finalize(s).exercises.map((e) => e.name)).toEqual(['Spider 3x3', 'Bench']);
+  });
+
+  it('orders sets with supersets alternating and times each exercise', () => {
+    const exs: Session['exercises'] = [
+      { name: 'Spider', kind: 'warmup', sets: [] },
+      { name: 'Bench', kind: 'main', lift: 'bench', sets: [{}, {}] },
+      { name: 'Skulls', kind: 'accessory', sets: [{}, {}] },
+      { name: 'Curls', kind: 'accessory', superset: true, sets: [{}, {}, {}] },
+    ];
+    expect(setOrder(exs)).toEqual([
+      { ex: 1, set: 0 }, { ex: 1, set: 1 },
+      { ex: 2, set: 0 }, { ex: 3, set: 0 }, { ex: 2, set: 1 }, { ex: 3, set: 1 }, { ex: 3, set: 2 },
+    ]);
+    const t = exerciseTimes([{ ex: 1, at: 60_000 }, { ex: 1, at: 240_000 }, { ex: 2, at: 300_000 }], 0);
+    expect([...t.entries()]).toEqual([[1, 240], [2, 60]]);
   });
 
   it('drops empty exercises and formats sets', () => {

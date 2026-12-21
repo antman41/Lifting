@@ -1,5 +1,5 @@
 import { db, newId } from './db';
-import { prescribe, type PercentTable, type ProgramState } from './program';
+import { prescribe, roundLoad, type PercentTable, type ProgramState } from './program';
 import { notifyChange, todayISO, type LoadingSettings } from './store';
 import { type ExerciseEntry, type Lift, LIFT_NAMES, type Session, type SetEntry, WEEK_NAMES } from './types';
 
@@ -11,19 +11,40 @@ export function blankSession(): Session {
   return { id: newId(), date: todayISO(), order: Date.now(), createdAt: new Date().toISOString(), tags: [], exercises: [], source: 'app' };
 }
 
-export function programSession(lift: Lift, st: ProgramState, table: PercentTable, loading: LoadingSettings): Session {
-  const sets: SetEntry[] = prescribe(table, st.max, st.wave, st.week, loading.increment, loading.bar).map((p) => ({
+/** Warm-up sets before the working sets: empty bar, then about 30% and 40% of max, 5 reps each, only if lighter than set 1. */
+export function warmupSets(firstWorking: number, max: number, loading: LoadingSettings): SetEntry[] {
+  const out: SetEntry[] = [];
+  for (const w of [loading.bar, roundLoad(max * 0.3, loading.increment, loading.bar), roundLoad(max * 0.4, loading.increment, loading.bar)]) {
+    if (w < firstWorking && !out.some((x) => x.weight === w)) out.push({ weight: w, reps: 5, flags: ['warmup'] });
+  }
+  return out;
+}
+
+/** His usual mobility warm-ups (Spider, Hip CARs...), copied from the latest session of this lift that had any. */
+export function usualWarmups(lift: Lift, history: Session[]): ExerciseEntry[] {
+  const hasWarmups = (s: Session) => s.exercises.some((e) => e.kind === 'warmup' && !e.lift && /[a-z]{3,}/i.test(e.name));
+  const byDateDesc = (a: Session, b: Session) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.order - a.order);
+  const withLift = history.filter((s) => hasWarmups(s) && s.exercises.some((e) => e.kind === 'main' && e.lift === lift)).sort(byDateDesc);
+  const src = withLift[0] ?? history.filter(hasWarmups).sort(byDateDesc)[0];
+  if (!src) return [];
+  // Unchecked until done; unchecked ones are dropped on save.
+  return src.exercises.filter((e) => e.kind === 'warmup' && !e.lift && /[a-z]{3,}/i.test(e.name)).map((e) => ({ name: e.name, kind: 'warmup', sets: [], skipped: true }));
+}
+
+export function programSession(lift: Lift, st: ProgramState, table: PercentTable, loading: LoadingSettings, history: Session[] = []): Session {
+  const working: SetEntry[] = prescribe(table, st.max, st.wave, st.week, loading.increment, loading.bar).map((p) => ({
     weight: p.weight,
     reps: p.amrap ? undefined : p.reps,
     amrap: p.amrap || undefined,
   }));
+  const sets = [...warmupSets(working[0]?.weight ?? Infinity, st.max, loading), ...working];
   const tags = st.week === 3 ? ['TEST'] : st.week === 4 ? ['DELOAD'] : [];
   return {
     ...blankSession(),
     title: lift === 'bench' ? 'Bench day' : 'Strict day',
     tags,
     program: { lift, wave: st.wave, week: st.week, max: st.max },
-    exercises: [{ name: LIFT_NAMES[lift], kind: 'main', lift, sets }],
+    exercises: [...usualWarmups(lift, history), { name: LIFT_NAMES[lift], kind: 'main', lift, sets }],
   };
 }
 
@@ -31,6 +52,42 @@ export function programSession(lift: Lift, st: ProgramState, table: PercentTable
 export function programHints(s: Session, table: PercentTable, loading: LoadingSettings): { pct: number; exact: number }[] {
   if (!s.program) return [];
   return prescribe(table, s.program.max, s.program.wave, s.program.week, loading.increment, loading.bar).map((p) => ({ pct: p.pct, exact: p.exact }));
+}
+
+/** Number of warm-up sets in front of the working sets. */
+export function leadingWarmups(e: ExerciseEntry | undefined): number {
+  let n = 0;
+  while (e && e.sets[n]?.flags?.includes('warmup')) n++;
+  return n;
+}
+
+/**
+ * The order sets get done in: exercise by exercise, except a superset group alternates
+ * (A1, B1, A2, B2...). Warm-up checklists, cardio and skipped exercises are left out.
+ */
+export function setOrder(exs: ExerciseEntry[]): { ex: number; set: number }[] {
+  const out: { ex: number; set: number }[] = [];
+  let i = 0;
+  while (i < exs.length) {
+    const group = [i];
+    let j = i + 1;
+    while (j < exs.length && exs[j].superset) group.push(j++);
+    const g = group.filter((k) => (exs[k].kind === 'main' || exs[k].kind === 'accessory') && !exs[k].skipped);
+    const n = Math.max(0, ...g.map((k) => exs[k].sets.length));
+    for (let r = 0; r < n; r++) for (const k of g) if (r < exs[k].sets.length) out.push({ ex: k, set: r });
+    i = j;
+  }
+  return out;
+}
+
+/** Seconds spent on each exercise: each finished set gets the time since the one before it (rest included). */
+export function exerciseTimes(steps: { ex: number; at: number }[], startedAt: number): Map<number, number> {
+  const out = new Map<number, number>();
+  steps.forEach((st, k) => {
+    const from = k === 0 ? startedAt : steps[k - 1].at;
+    out.set(st.ex, (out.get(st.ex) ?? 0) + Math.round((st.at - from) / 1000));
+  });
+  return out;
 }
 
 /** Target reps for each prescribed set, so the editor can show "8+" next to the AMRAP set. */
@@ -57,7 +114,8 @@ export function finalize(s: Session): Session {
     e.sets = e.sets.filter((x) => x.reps !== undefined || x.seconds !== undefined || x.note);
     for (const x of e.sets) if (!x.amrap) delete x.target;
   }
-  out.exercises = out.exercises.filter((e) => e.kind === 'main' || e.kind === 'cardio' || e.skipped || (e.name.trim() && e.sets.length));
+  out.exercises = out.exercises.filter((e) =>
+    e.kind === 'warmup' ? !e.skipped : e.kind === 'main' || e.kind === 'cardio' || e.skipped || (e.name.trim() && e.sets.length));
   return out;
 }
 

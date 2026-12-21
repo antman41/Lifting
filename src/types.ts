@@ -47,6 +47,8 @@ export interface ExerciseEntry {
   skipped?: boolean;
   /** Supersetted with the exercise right above it (written with no blank line between them in Notes). */
   superset?: boolean;
+  /** Time spent on this exercise, worked out from the rest timer's Restart taps (seconds). */
+  durationSec?: number;
   /** Distance in miles and time in seconds for cardio. */
   cardio?: { miles?: number; seconds?: number };
 }

@@ -6,7 +6,7 @@ import { Settings } from './screens/settings';
 import { Body } from './screens/body';
 import { Import } from './screens/import';
 import { programSession } from './sessions';
-import { getLoading, getPercents, programStates } from './store';
+import { allSessions, getLoading, getPercents, programStates } from './store';
 import type { Lift, Session } from './types';
 import type { Suggestion } from './suggest';
 
@@ -43,7 +43,7 @@ export function App() {
 
   const startDay = async (lift: Lift, accessories: Suggestion[]) => {
     const st = (await programStates())[lift];
-    const s = programSession(lift, st, await getPercents(lift), await getLoading());
+    const s = programSession(lift, st, await getPercents(lift), await getLoading(), await allSessions());
     for (const a of accessories) s.exercises.push({ name: a.exercise, kind: 'accessory', note: `Plan: ${a.plan}`, sets: a.prefill.map((x) => ({ ...x })) });
     setDraft(s);
     go('log');

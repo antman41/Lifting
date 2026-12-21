@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { BandDot, Chips, Stepper, toggle } from '../components';
 import { applyMaxRule } from '../program';
 import {
-  deleteSession, exerciseNames, finalize, INJURY_AREAS, lastSetsFor, programHints, programTargets, saveSession, SESSION_TAGS, SPLITS,
+  deleteSession, exerciseNames, exerciseTimes, finalize, INJURY_AREAS, lastSetsFor, leadingWarmups, programHints, programTargets, setOrder, saveSession, SESSION_TAGS, SPLITS,
 } from '../sessions';
 import { getLoading, getNotesSettings, getPercents, useData } from '../store';
 import { runNotesShortcut, sessionToText, shareText } from '../notes-text';
@@ -23,6 +23,24 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     return () => clearInterval(t);
   }, [isNew]);
   const elapsed = Math.floor((now - startedAt) / 1000);
+
+  // Which set is up next: each Restart tap finishes the set the arrow is on and moves it along.
+  const order = setOrder(s.exercises);
+  const [pos, setPos] = useState(0);
+  const [steps, setSteps] = useState<{ ex: number; set: number; at: number }[]>([]);
+  const current = isNew ? order[pos] : undefined;
+  const times = exerciseTimes(steps, startedAt);
+  const finishSet = () => {
+    const cur = order[pos];
+    if (!cur) return;
+    setSteps([...steps, { ...cur, at: Date.now() }]);
+    setPos(pos + 1);
+    setTimeout(() => document.querySelector('.set-row.current')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  };
+  const jumpTo = (ex: number, set: number) => {
+    const k = order.findIndex((o) => o.ex === ex && o.set === set);
+    if (k >= 0) setPos(k);
+  };
   const targets = useData(async () => {
     if (!s.program) return [];
     return programTargets(s, await getPercents(s.program.lift), await getLoading());
@@ -51,7 +69,15 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       );
       if (!ok) return;
     }
-    await saveSession(isNew ? { ...s, durationSec: Math.floor((Date.now() - startedAt) / 1000) } : s);
+    await saveSession(
+      isNew
+        ? {
+            ...s,
+            durationSec: Math.floor((Date.now() - startedAt) / 1000),
+            exercises: s.exercises.map((e, i) => (times.get(i) ? { ...e, durationSec: times.get(i) } : e)),
+          }
+        : s,
+    );
     onClose();
     const notes = await getNotesSettings();
     if (notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
@@ -80,7 +106,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
-      {isNew && <RestTimer now={now} />}
+      {isNew && <RestTimer now={now} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
 
       {p && (
         <div class="card program-card">
@@ -104,8 +130,12 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
           key={i}
           ex={e}
           names={names}
-          targets={i === mainIdx ? targets : undefined}
-          hints={i === mainIdx ? hints : undefined}
+          targets={i === mainIdx && targets ? [...Array(leadingWarmups(e)).fill(undefined), ...targets] : undefined}
+          hints={i === mainIdx && hints ? [...Array(leadingWarmups(e)).fill(undefined), ...hints] : undefined}
+          currentSet={current?.ex === i ? current.set : undefined}
+          doneSets={steps.filter((st) => st.ex === i).map((st) => st.set)}
+          timeSec={times.get(i) ?? e.durationSec}
+          onJump={isNew ? (set) => jumpTo(i, set) : undefined}
           startOpen={i === mainIdx || e.kind === 'main' || !e.name}
           date={s.date}
           canSuperset={i > 0 && s.exercises[i - 1].kind !== 'warmup' && s.exercises[i - 1].kind !== 'cardio'}
@@ -159,12 +189,16 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
 const KINDS: ExerciseKind[] = ['accessory', 'warmup', 'cardio'];
 
 function ExerciseCard({
-  ex, names, targets, hints, startOpen, date, canSuperset, onChange, onRemove,
+  ex, names, targets, hints, startOpen, date, canSuperset, currentSet, doneSets, timeSec, onJump, onChange, onRemove,
 }: {
   ex: ExerciseEntry;
   names: string[];
-  targets?: number[];
-  hints?: { pct: number; exact: number }[];
+  targets?: (number | undefined)[];
+  hints?: ({ pct: number; exact: number } | undefined)[];
+  currentSet?: number;
+  doneSets: number[];
+  timeSec?: number;
+  onJump?: (set: number) => void;
   startOpen: boolean;
   date: string;
   canSuperset: boolean;
@@ -191,6 +225,21 @@ function ExerciseCard({
   };
   const isMain = ex.kind === 'main';
   const [open, setOpen] = useState(startOpen);
+  const isCurrent = currentSet !== undefined;
+  useEffect(() => {
+    if (isCurrent) setOpen(true);
+  }, [isCurrent]);
+  const timeTag = timeSec ? <span class="ex-time">⏱ {clock(timeSec)}</span> : null;
+
+  if (ex.kind === 'warmup' && !ex.sets.length) {
+    return (
+      <label class="card ex-warm">
+        <input type="checkbox" checked={!ex.skipped} onChange={() => onChange({ ...ex, skipped: !ex.skipped || undefined })} />
+        <span>{ex.name}</span>
+        <span class="muted small">warm-up</span>
+      </label>
+    );
+  }
   const done = ex.sets.filter((x) => x.reps !== undefined || x.seconds !== undefined).length;
   const top = ex.sets.filter((x) => x.weight).at(-1);
   const summary = ex.skipped ? 'Skipped' : `${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'}${top ? ` · up to ${top.weight} lb` : ''}${done ? ` · ${done} filled in` : ''}`;
@@ -198,7 +247,7 @@ function ExerciseCard({
   if (!open) {
     return (
       <button class={`card ex-card ex-collapsed ${ex.skipped ? 'skipped' : ''} ${ex.superset && canSuperset ? 'superset' : ''}`} onClick={() => setOpen(true)}>
-        <span class="ex-collapsed-name">{ex.name || 'New exercise'}</span>
+        <span class="ex-collapsed-name">{ex.name || 'New exercise'} {timeTag}</span>
         <span class="muted small">{ex.note?.startsWith('Plan: ') ? ex.note : summary}</span>
         <span class="ex-chevron" aria-hidden="true">▸</span>
       </button>
@@ -209,7 +258,7 @@ function ExerciseCard({
     <div class={`card ex-card ${ex.skipped ? 'skipped' : ''} ${ex.superset && canSuperset ? 'superset' : ''}`}>
       {ex.superset && canSuperset && <div class="superset-tag">Superset with exercise above</div>}
       {isMain ? (
-        <h3 class="ex-title">{ex.name}</h3>
+        <h3 class="ex-title">{ex.name} {timeTag}</h3>
       ) : (
         <>
           <button class="ex-close" onClick={() => setOpen(false)} aria-label="Collapse">▾ Done with this one</button>
@@ -254,11 +303,14 @@ function ExerciseCard({
         ex.sets.map((x, i) => (
           <SetRow
             key={i}
-            n={i + 1}
+            n={i + 1 - leadingWarmups(ex)}
             set={x}
             bandMode={bandMode}
             target={targets?.[i] ?? x.target}
             hint={hints?.[i]}
+            current={currentSet === i}
+            done={doneSets.includes(i)}
+            onJump={onJump ? () => onJump(i) : undefined}
             onChange={(y) => setSet(i, y)}
             onRemove={() => onChange({ ...ex, sets: ex.sets.filter((_, j) => j !== i) })}
           />
@@ -276,9 +328,12 @@ function ExerciseCard({
 }
 
 function SetRow({
-  n, set, bandMode, target, hint, onChange, onRemove,
+  n, set, bandMode, target, hint, current, done, onJump, onChange, onRemove,
 }: {
   n: number;
+  current?: boolean;
+  done?: boolean;
+  onJump?: () => void;
   hint?: { pct: number; exact: number };
   set: SetEntry;
   bandMode: boolean;
@@ -288,10 +343,11 @@ function SetRow({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div class={set.amrap ? 'set-row amrap' : 'set-row'}>
+    <div class={`set-row${set.amrap ? ' amrap' : ''}${current ? ' current' : ''}${done ? ' done' : ''}${set.flags?.includes('warmup') ? ' warm' : ''}`}>
+      {current && <div class="set-arrow">▶ You're on this set</div>}
       <div class="set-line">
         <button class="set-n" onClick={() => setOpen(!open)} aria-label="more options">
-          {n}
+          {done ? '✓' : set.flags?.includes('warmup') ? 'W' : n}
           {set.flags?.length ? '•' : ''}
         </button>
         {bandMode ? null : (
@@ -326,6 +382,7 @@ function SetRow({
           <Chips options={FLAGS} selected={set.flags ?? []} onToggle={(f) => onChange({ ...set, flags: toggle(set.flags, f) })} />
           <div class="row">
             <label class="check"><input type="checkbox" checked={!!set.amrap} onChange={() => onChange({ ...set, amrap: !set.amrap || undefined })} /> + set (AMRAP)</label>
+            {onJump && !current && <button class="mini" onClick={() => { onJump(); setOpen(false); }}>I'm on this set</button>}
             <button class="mini danger" onClick={onRemove}>Delete set</button>
           </div>
           <input placeholder="Set note" value={set.note ?? ''} onInput={(e) => onChange({ ...set, note: (e.target as HTMLInputElement).value || undefined })} />
@@ -348,10 +405,10 @@ const REST_KEY = 'restSeconds';
  * Rest timer: counts down from the set length (default 3:00, adjustable, remembered).
  * At zero the screen flashes and keeps flashing, counting the extra time, until Restart is tapped.
  */
-function RestTimer({ now }: { now: number }) {
+function RestTimer({ now, onRestart, nextLabel }: { now: number; onRestart: () => void; nextLabel: string }) {
   const [length, setLength] = useState(() => Number(localStorage.getItem(REST_KEY)) || 180);
   const [startedAt, setStartedAt] = useState(() => Date.now());
-  const left = length - Math.floor((now - startedAt) / 1000);
+  const left = length - Math.floor(Math.max(0, now - startedAt) / 1000);
   const done = left <= 0;
   const adjust = (d: number) => {
     const next = Math.max(15, Math.min(15 * 60, length + d));
@@ -369,8 +426,15 @@ function RestTimer({ now }: { now: number }) {
         <button class="mini" onClick={() => adjust(-30)} aria-label="30 seconds shorter">−30s</button>
         <span class="rest-len muted small">{clock(length)}</span>
         <button class="mini" onClick={() => adjust(30)} aria-label="30 seconds longer">+30s</button>
-        <button class={done ? 'mini on' : 'mini'} onClick={() => setStartedAt(Date.now())}>Restart</button>
+        <button class={done ? 'mini on' : 'mini'} onClick={() => { setStartedAt(Date.now()); onRestart(); }}>Restart</button>
+        <div class="rest-next muted small">Up next: {nextLabel}. Tap Restart after each set.</div>
       </div>
     </>
   );
+}
+
+function nextSetLabel(e: ExerciseEntry | undefined, set: number) {
+  if (!e) return '';
+  const lead = leadingWarmups(e);
+  return set < lead ? `${e.name} warm-up ${set + 1}` : `${e.name} set ${set + 1 - lead}`;
 }
