@@ -1,4 +1,4 @@
-import type { KeyValue } from './db';
+import type { KeyValue, LiftingDB } from './db';
 import { DEFAULT_SEEDS, LOGGED_MAXES } from './program';
 import { LIFTS } from './types';
 
@@ -19,4 +19,17 @@ export async function fillLegacyDefaults(kv: KVTable): Promise<void> {
     { key: 'goal.bench', value: 315 },
   ];
   for (const row of rows) if (!(await kv.get(row.key))) await kv.put(row);
+}
+
+/**
+ * Undoes fillLegacyDefaults on a phone that isn't Anthony's: drops the maxes, program position and
+ * goal that came with the app. Every session stays, but one planned from a built-in max becomes an
+ * extra day, since its wave and week weren't this person's.
+ * Call inside a read-write transaction on sessions and kv, and save new seeds in the same one.
+ */
+export async function clearProgram(d: LiftingDB): Promise<void> {
+  await d.kv.bulkDelete([...LIFTS.map((l) => `seed.${l}`), 'maxes.logged', 'maxes.manual', 'goal.bench']);
+  await d.sessions.toCollection().modify((s) => {
+    if (s.program && s.program.max === DEFAULT_SEEDS[s.program.lift].max) delete s.program;
+  });
 }
