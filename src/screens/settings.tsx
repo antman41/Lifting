@@ -3,6 +3,7 @@ import { db, getKV } from '../db';
 import { allToText, shareText } from '../notes-text';
 import { allSessions, getNotesSettings, notifyChange, saveNotesSettings, useData } from '../store';
 import { runNotesShortcut } from '../notes-text';
+import { Setup } from './setup';
 import { ProgramSettings } from './program-settings';
 import { EquipmentSettings } from './equipment-settings';
 import { backupFileName, exportAll, importAll, LAST_EXPORT_KEY, markExported } from '../backup';
@@ -35,6 +36,9 @@ export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [counts, setCounts] = useState({ sessions: 0, bodyweight: 0 });
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const [redo, setRedo] = useState(false);
+  const hasBuiltIn = useData(async () => !!(await getKV(db, 'maxes.logged')));
 
   const refresh = async () => {
     setLastExport(await getKV<string>(db, LAST_EXPORT_KEY));
@@ -91,11 +95,21 @@ export function Settings({ onOpenImport }: { onOpenImport: () => void }) {
     }
   };
 
+  if (redo) return <Setup onClose={() => { setRedo(false); scrollTo(0, 0); }} />;
   return (
     <section>
       <h1>Settings</h1>
 
       <ProgramSettings />
+      {hasBuiltIn && (
+        <>
+          <h2>Not your numbers?</h2>
+          <div class="card">
+            <p class="muted small">Early copies of this app came with someone else's maxes. If these aren't yours, enter your own. Your workouts stay.</p>
+            <button class="btn" onClick={() => { setRedo(true); scrollTo(0, 0); }}>Use my own maxes</button>
+          </div>
+        </>
+      )}
       <EquipmentSettings />
 
       <h2>Your old notes</h2>

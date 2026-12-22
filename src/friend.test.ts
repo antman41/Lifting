@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exportAll, importAll } from './backup';
 import { getKV, LiftingDB, setKV } from './db';
 import { buildSnapshot, compareGains, readSnapshot } from './friend';
+import { clearProgram, fillLegacyDefaults } from './legacy';
 import { DEFAULT_SEEDS, deriveState, LOGGED_MAXES } from './program';
 import type { Session } from './types';
 
@@ -86,4 +87,18 @@ it('keeps the link key out of backups and on this phone', async () => {
   b.tables.kv.push({ key: 'link.token', value: 'someone-else' });
   await importAll(d, b);
   expect(await getKV(d, 'link.token')).toBe('mine');
+});
+
+it('clears built-in numbers on a friend\'s phone and keeps every set logged', async () => {
+  const d = new LiftingDB('not-anthony');
+  await fillLegacyDefaults(d.kv);
+  await setKV(d, 'percents.bench', 'kept');
+  const base: Session = { id: 'x', date: '2026-12-21', order: 1, createdAt: '2026-12-21T20:00:00Z', tags: ['TEST'], exercises: [{ name: 'Bench', kind: 'main', lift: 'bench', sets: [{ weight: 185, reps: 8 }] }] };
+  const program = { lift: 'bench' as const, wave: '8s' as const, week: 3 as const, max: 294.5, amrapReps: 8 };
+  const own = { ...base, id: 'own', program: { ...program, max: 225 } };
+  await d.sessions.bulkPut([{ ...base, program }, own]);
+  await d.transaction('rw', d.sessions, d.kv, () => clearProgram(d));
+  expect(await d.kv.toCollection().primaryKeys()).toEqual(['percents.bench']);
+  expect(await d.sessions.get('x')).toEqual(base);
+  expect(await d.sessions.get('own')).toEqual(own);
 });
