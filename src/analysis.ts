@@ -293,3 +293,66 @@ export function recurringInjuries(events: InjuryEvent[]): { area: string; count:
 export function avg(xs: number[]): number {
   return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : 0;
 }
+
+// ---------- Rest vs performance ----------
+
+export const REST_BUCKETS = [
+  { label: 'Under 1:30', lo: 0, hi: 90 },
+  { label: '1:30–2:30', lo: 90, hi: 150 },
+  { label: '2:30–3:30', lo: 150, hi: 210 },
+  { label: '3:30–4:30', lo: 210, hi: 270 },
+  { label: '4:30+', lo: 270, hi: Infinity },
+];
+/** Sets needed in a rest range before it can be called best. */
+export const REST_MIN_SAMPLES = 3;
+
+export interface RestBucket {
+  label: string;
+  /** Main lifts: average reps over target on + sets. Accessories: average % of the previous set's reps kept. */
+  value: number | null;
+  n: number;
+}
+export interface RestInsight {
+  plus: RestBucket[];
+  accessories: RestBucket[];
+  bestPlus?: string;
+  bestAccessories?: string;
+  /** Sets with a rest time recorded. */
+  timed: number;
+}
+
+/**
+ * Uses the time between Restart taps stored on each set (rest plus the set).
+ * + sets: reps over target by rest range. Other sets: reps kept vs the set before at the same load.
+ */
+export function restInsights(sessions: Session[]): RestInsight {
+  const plus: number[][] = REST_BUCKETS.map(() => []);
+  const acc: number[][] = REST_BUCKETS.map(() => []);
+  const bucketOf = (sec: number) => REST_BUCKETS.findIndex((b) => sec >= b.lo && sec < b.hi);
+  let timed = 0;
+  for (const s of sessions) {
+    for (const e of s.exercises) {
+      if (!working(e)) continue;
+      const sets = e.sets.filter((x) => !x.flags?.includes('warmup'));
+      sets.forEach((x, i) => {
+        if (x.restSec === undefined || x.reps === undefined) return;
+        timed++;
+        const b = bucketOf(x.restSec);
+        if (x.amrap && x.target) plus[b].push(x.reps - x.target);
+        const prev = sets[i - 1];
+        const sameLoad = prev && prev.weight === x.weight && (prev.bands ?? []).join() === (x.bands ?? []).join();
+        if (!x.amrap && sameLoad && prev.reps) acc[b].push((100 * x.reps) / prev.reps);
+      });
+    }
+  }
+  const toBuckets = (xs: number[][]): RestBucket[] =>
+    REST_BUCKETS.map((b, i) => ({ label: b.label, n: xs[i].length, value: xs[i].length ? avg(xs[i]) : null }));
+  const best = (bs: RestBucket[]) => {
+    const ok = bs.filter((b) => b.n >= REST_MIN_SAMPLES && b.value !== null);
+    if (ok.length < 2) return undefined;
+    return ok.reduce((a, b) => (b.value! > a.value! ? b : a)).label;
+  };
+  const p = toBuckets(plus);
+  const a = toBuckets(acc);
+  return { plus: p, accessories: a, bestPlus: best(p), bestAccessories: best(a), timed };
+}

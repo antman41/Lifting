@@ -14,26 +14,42 @@ import {
 export function SessionEditor({ initial, isNew, onClose }: { initial: Session; isNew: boolean; onClose: () => void }) {
   const [s, setS] = useState<Session>(() => structuredClone(initial));
   const names = useData(exerciseNames) ?? [];
-  // Session clock: starts the moment a new session opens.
-  const [startedAt] = useState(() => Date.now());
+  // Session clock and rest timer: nothing runs until "Start timer" is tapped.
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!isNew) return;
+    if (startedAt === null) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [isNew]);
-  const elapsed = Math.floor((now - startedAt) / 1000);
+  }, [startedAt]);
+  const startTimer = () => {
+    const t = Date.now();
+    setNow(t);
+    setStartedAt(t);
+  };
+  const elapsed = startedAt === null ? 0 : Math.floor(Math.max(0, now - startedAt) / 1000);
 
   // Which set is up next: each Restart tap finishes the set the arrow is on and moves it along.
   const order = setOrder(s.exercises);
   const [pos, setPos] = useState(0);
   const [steps, setSteps] = useState<{ ex: number; set: number; at: number }[]>([]);
-  const current = isNew ? order[pos] : undefined;
-  const times = exerciseTimes(steps, startedAt);
+  const current = isNew && startedAt !== null ? order[pos] : undefined;
+  const times = startedAt === null ? new Map<number, number>() : exerciseTimes(steps, startedAt);
   const finishSet = () => {
     const cur = order[pos];
     if (!cur) return;
-    setSteps([...steps, { ...cur, at: Date.now() }]);
+    const at = Date.now();
+    // Mark the set done: fill planned reps if still empty, and keep the time since the last set.
+    const prev = steps.at(-1);
+    const exercises = s.exercises.slice();
+    const e = { ...exercises[cur.ex], sets: exercises[cur.ex].sets.slice() };
+    const x = { ...e.sets[cur.set] };
+    if (x.reps === undefined && !x.amrap && x.target !== undefined) x.reps = x.target;
+    if (prev) x.restSec = Math.round((at - prev.at) / 1000);
+    e.sets[cur.set] = x;
+    exercises[cur.ex] = e;
+    setS({ ...s, exercises });
+    setSteps([...steps, { ...cur, at }]);
     setPos(pos + 1);
     setTimeout(() => document.querySelector('.set-row.current')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
@@ -70,7 +86,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       if (!ok) return;
     }
     await saveSession(
-      isNew
+      isNew && startedAt !== null
         ? {
             ...s,
             durationSec: Math.floor((Date.now() - startedAt) / 1000),
@@ -98,15 +114,17 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
         <button class="link" onClick={onClose}>Cancel</button>
         <div class="editor-title">
           <strong>{isNew ? 'New session' : 'Edit session'}</strong>
-          {isNew ? (
+          {isNew && startedAt !== null ? (
             <span class="session-clock" aria-label="Session time">{clock(elapsed)}</span>
+          ) : isNew ? (
+            <button class="start-timer" onClick={startTimer}>▶ Start timer</button>
           ) : s.durationSec ? (
             <span class="muted small">Took {clock(s.durationSec)}</span>
           ) : null}
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
-      {isNew && <RestTimer now={now} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
+      {isNew && startedAt !== null && <RestTimer now={now} startedAt={startedAt} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
 
       {p && (
         <div class="card program-card">
@@ -135,7 +153,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
           currentSet={current?.ex === i ? current.set : undefined}
           doneSets={steps.filter((st) => st.ex === i).map((st) => st.set)}
           timeSec={times.get(i) ?? e.durationSec}
-          onJump={isNew ? (set) => jumpTo(i, set) : undefined}
+          onJump={current ? (set) => jumpTo(i, set) : undefined}
           startOpen={i === mainIdx || e.kind === 'main' || !e.name}
           date={s.date}
           canSuperset={i > 0 && s.exercises[i - 1].kind !== 'warmup' && s.exercises[i - 1].kind !== 'cardio'}
@@ -348,7 +366,7 @@ function SetRow({
       <div class="set-line">
         <button class="set-n" onClick={() => setOpen(!open)} aria-label="more options">
           {done ? '✓' : set.flags?.includes('warmup') ? 'W' : n}
-          {set.flags?.length ? '•' : ''}
+          {set.flags?.some((f) => f !== 'warmup') ? '•' : ''}
         </button>
         {bandMode ? null : (
           <Stepper wide label="weight" value={set.weight} step={5} onChange={(v) => onChange({ ...set, weight: v })} placeholder="lb" />
@@ -405,9 +423,9 @@ const REST_KEY = 'restSeconds';
  * Rest timer: counts down from the set length (default 3:00, adjustable, remembered).
  * At zero the screen flashes and keeps flashing, counting the extra time, until Restart is tapped.
  */
-function RestTimer({ now, onRestart, nextLabel }: { now: number; onRestart: () => void; nextLabel: string }) {
+function RestTimer({ now, startedAt: sessionStart, onRestart, nextLabel }: { now: number; startedAt: number; onRestart: () => void; nextLabel: string }) {
   const [length, setLength] = useState(() => Number(localStorage.getItem(REST_KEY)) || 180);
-  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [startedAt, setStartedAt] = useState(sessionStart);
   const left = length - Math.floor(Math.max(0, now - startedAt) / 1000);
   const done = left <= 0;
   const adjust = (d: number) => {

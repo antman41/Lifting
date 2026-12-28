@@ -12,6 +12,10 @@ describe('program sessions', () => {
     expect(s.tags).toEqual(['TEST']);
     expect(s.exercises[0].sets.map((x) => x.weight)).toEqual([45, 90, 120, 145, 175, 205, 220, 235]);
     expect(leadingWarmups(s.exercises[0])).toBe(3);
+    // Warm-up sets not done are left out of the log; done ones are written as WU.
+    expect(finalize(s).exercises[0].sets.map((x) => x.weight)).toEqual([145, 175, 205, 220, 235]);
+    s.exercises[0].sets[0].reps = 5;
+    expect(finalize(s).exercises[0].sets[0]).toEqual({ weight: 45, reps: 5, flags: ['warmup'] });
     s.exercises[0].sets[7].reps = 10;
     const saved = finalize(s);
     expect(saved.program?.amrapReps).toBe(10);

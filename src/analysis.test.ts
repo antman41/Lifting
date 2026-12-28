@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessoryList, accessorySeries, amrapPoints, consistency, exerciseKey, findStalls, injuryEvents, waveStats, weekStart, weeklyVolume } from './analysis';
+import { accessoryList, accessorySeries, amrapPoints, consistency, exerciseKey, findStalls, injuryEvents, restInsights, waveStats, weekStart, weeklyVolume } from './analysis';
 import type { Session } from './types';
 
 const s = (date: string, extra: Partial<Session> = {}): Session => ({ id: date, date, order: 0, createdAt: '', tags: [], exercises: [], ...extra });
@@ -35,5 +35,23 @@ describe('analysis', () => {
     expect(c.missedWeeks).toEqual(['2026-11-30']);
     expect(c.longestGapDays).toBe(14);
     expect(injuryEvents(sessions)[0]).toMatchObject({ area: 'shoulder', date: '2026-12-09' });
+  });
+});
+
+describe('rest vs performance', () => {
+  it('buckets + sets and same-weight sets by rest time', () => {
+    const mk = (i: number, sets: object[]): import('./types').Session => ({
+      id: String(i), date: `2026-12-${10 + i}`, order: i, createdAt: '', tags: [],
+      exercises: [{ name: 'Curls', kind: 'accessory', sets: sets as import('./types').SetEntry[] }],
+    });
+    const sessions = [0, 1, 2].flatMap((i) => [
+      mk(i, [{ weight: 30, reps: 10 }, { weight: 30, reps: 8, restSec: 80 }, { weight: 30, reps: 10, restSec: 200 }]),
+      mk(i + 3, [{ weight: 200, reps: 3, restSec: 190, amrap: true, target: 3 }, { weight: 200, reps: 6, restSec: 220, amrap: true, target: 3 }]),
+    ]);
+    const r = restInsights(sessions);
+    expect(r.accessories[0]).toMatchObject({ n: 3, value: 80 });
+    expect(r.accessories[2]).toMatchObject({ n: 3, value: 125 });
+    expect(r.bestAccessories).toBe('2:30–3:30');
+    expect(r.bestPlus).toBe('3:30–4:30');
   });
 });

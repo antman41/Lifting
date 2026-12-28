@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import {
   accessoryList, accessorySeries, amrapPoints, consistency, DAY, findStalls, injuryEvents, mainLiftStalls,
-  recurringInjuries, toTime, waveStats, weeklyVolume,
+  recurringInjuries, REST_MIN_SAMPLES, restInsights, type RestBucket, toTime, waveStats, weeklyVolume,
 } from '../analysis';
 import { BarChart, LineChart, SERIES } from '../charts';
 import { db, getKV } from '../db';
@@ -130,6 +130,9 @@ export function Progress() {
         )}
       </div>
 
+      <h2>Rest vs performance</h2>
+      <RestCard sessions={sessions} />
+
       <h2>Lagging or stalling</h2>
       <div class="card">
         {stalls.length === 0 ? <p class="muted">Nothing stalling right now.</p> : stalls.map((s) => (
@@ -213,3 +216,36 @@ function BestWave({ stats }: { stats: ReturnType<typeof waveStats> }) {
 }
 
 const fmtSigned = (n: number) => `${n > 0 ? '+' : ''}${n}`;
+
+function RestCard({ sessions }: { sessions: Parameters<typeof restInsights>[0] }) {
+  const r = restInsights(sessions);
+  if (r.timed < 6) {
+    return (
+      <div class="card">
+        <p class="muted small">
+          Start the timer and tap Restart after each set. Each tap saves how long you rested, and after a few sessions this shows which rest
+          gets you the most reps. {r.timed ? `${r.timed} timed sets so far.` : ''}
+        </p>
+      </div>
+    );
+  }
+  const rows = (bs: RestBucket[], fmt: (v: number) => string) =>
+    bs.filter((b) => b.n).map((b) => (
+      <p key={b.label} class="small rest-row">
+        <span>{b.label}</span>
+        <b>{fmt(b.value!)}</b>
+        <span class="muted">{b.n} set{b.n === 1 ? '' : 's'}{b.n < REST_MIN_SAMPLES ? ' (too few)' : ''}</span>
+      </p>
+    ));
+  return (
+    <div class="card">
+      <p class="muted small">Rest is the time between Restart taps (rest plus the set).</p>
+      <h3>+ sets: reps over target</h3>
+      {r.plus.some((b) => b.n) ? rows(r.plus, (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`) : <p class="muted small">No timed + sets yet.</p>}
+      {r.bestPlus && <p class="ok small">Best so far: {r.bestPlus} before your + set.</p>}
+      <h3>Other sets: reps kept from the set before</h3>
+      {r.accessories.some((b) => b.n) ? rows(r.accessories, (v) => `${Math.round(v)}%`) : <p class="muted small">No timed sets at the same weight yet.</p>}
+      {r.bestAccessories && <p class="ok small">Best so far: {r.bestAccessories} between sets.</p>}
+    </div>
+  );
+}

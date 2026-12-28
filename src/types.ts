@@ -33,6 +33,11 @@ export interface SetEntry {
   target?: number;
   flags?: Flag[];
   note?: string;
+  /**
+   * Seconds from finishing the set before to finishing this one (rest plus the set itself),
+   * from the rest timer's Restart taps. Used for the rest-vs-performance trends.
+   */
+  restSec?: number;
 }
 
 export type ExerciseKind = 'main' | 'accessory' | 'warmup' | 'cardio';

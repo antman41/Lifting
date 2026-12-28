@@ -15,7 +15,7 @@ function setLine(x: SetEntry): string {
   if (x.amrap) parts.push(`${x.target ?? ''}+ got${x.reps !== undefined ? ` ${x.reps}` : ''}`.trim());
   else if (x.seconds !== undefined) parts.push(`${x.seconds} sec`);
   else if (x.reps !== undefined) parts.push(String(x.reps));
-  if (x.flags?.length) parts.push(x.flags.join(' '));
+  if (x.flags?.length) parts.push(x.flags.map((f) => (f === 'warmup' ? 'WU' : f)).join(' '));
   if (x.note) parts.push(x.note);
   return parts.join(' ');
 }

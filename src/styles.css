@@ -121,6 +121,7 @@ details.fold[open] > summary::after { content: '▾'; }
 .tag.injury { background: #3b1111; color: #fca5a5; }
 .tag.warn { background: #3a2a08; color: #fcd34d; }
 
+.start-timer { margin-top: 2px; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--accent); background: none; color: var(--accent); font: inherit; font-weight: 700; font-size: 15px; }
 .editor-title { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .session-clock { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .rest-bar { position: sticky; top: calc(env(safe-area-inset-top) + 64px); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
@@ -235,3 +236,6 @@ table.data th { color: var(--muted); font-weight: 600; }
 .plan-item { margin-bottom: 10px; }
 .plan-head { display: flex; align-items: center; gap: 6px; }
 .plan-head strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.rest-row { display: grid; grid-template-columns: 1fr 56px auto; gap: 8px; margin: 4px 0; }
+.rest-row b { text-align: right; }

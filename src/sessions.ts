@@ -15,7 +15,8 @@ export function blankSession(): Session {
 export function warmupSets(firstWorking: number, max: number, loading: LoadingSettings): SetEntry[] {
   const out: SetEntry[] = [];
   for (const w of [loading.bar, roundLoad(max * 0.3, loading.increment, loading.bar), roundLoad(max * 0.4, loading.increment, loading.bar)]) {
-    if (w < firstWorking && !out.some((x) => x.weight === w)) out.push({ weight: w, reps: 5, flags: ['warmup'] });
+    // Reps stay empty until done (tap + or Restart); undone warm-up sets aren't saved.
+    if (w < firstWorking && !out.some((x) => x.weight === w)) out.push({ weight: w, target: 5, flags: ['warmup'] });
   }
   return out;
 }
@@ -110,7 +111,12 @@ export function finalize(s: Session): Session {
   }
   // Accessory sets with no reps were planned but not done (suggestions prefill only the load).
   for (const e of out.exercises) {
-    if (e.kind === 'main') continue;
+    if (e.kind === 'main') {
+      // Warm-up sets only go in the log if they were done.
+      e.sets = e.sets.filter((x) => !(x.flags?.includes('warmup') && x.reps === undefined));
+      for (const x of e.sets) if (x.flags?.includes('warmup')) delete x.target;
+      continue;
+    }
     e.sets = e.sets.filter((x) => x.reps !== undefined || x.seconds !== undefined || x.note);
     for (const x of e.sets) if (!x.amrap) delete x.target;
   }
