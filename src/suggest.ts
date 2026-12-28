@@ -206,6 +206,20 @@ export function progress(ex: LibraryExercise, last: Last | undefined, deload: bo
   };
 }
 
+/** An exercise from the shared list, with weights progressed from this person's own log. */
+export function suggestPlanned(
+  item: { name: string; sets: number; reps?: number }, { week, sessions, dumbbellMax }: Pick<SuggestInput, 'week' | 'sessions' | 'dumbbellMax'>,
+): Suggestion {
+  const lib = libraryMatch(item.name);
+  const base: LibraryExercise = lib
+    ? { ...lib, name: item.name, aliases: [lib.name, ...(lib.aliases ?? [])] }
+    : { name: item.name, slot: 'core', needs: [], load: 'bodyweight', reps: [8, 12], sets: item.sets };
+  const last = lastTime(sessions, base);
+  if (!lib && last) base.load = last.sets.some((x) => x.weight) ? 'barbell' : last.sets.some((x) => x.bands?.length) ? 'band' : 'bodyweight';
+  const p = progress({ ...base, sets: item.sets, reps: item.reps ? [item.reps, item.reps] : base.reps }, last, week === 4, dumbbellMax);
+  return { slot: base.slot, exercise: item.name, sets: p.prefill.length, plan: p.plan.replace(/(\d+)–\1(?!\d)/, '$1'), prefill: p.prefill, reason: p.note };
+}
+
 export interface SuggestInput {
   lift: Lift;
   week: Week;

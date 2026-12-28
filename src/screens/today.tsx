@@ -4,7 +4,10 @@ import { backupIsDue } from '../backup';
 import { AMRAP_GUIDE, platesPerSide, prescribe } from '../program';
 import { allSessions, getEquipment, getLoading, getPercents, programStates, todayISO, useData } from '../store';
 import { haveSet } from '../equipment';
-import { suggest, type Suggestion } from '../suggest';
+import { linkState } from '../link';
+import { activeItems, getPlan } from '../plan';
+import { PlanEditor } from './plan-editor';
+import { suggest, suggestPlanned, type Suggestion } from '../suggest';
 import { type Lift, LIFT_NAMES, LIFTS, WEEK_NAMES } from '../types';
 
 export interface TodayProps {
@@ -16,6 +19,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export function Today({ onOpenSettings, onStartDay }: TodayProps) {
   const [due, setDue] = useState(false);
+  const [editingPlan, setEditingPlan] = useState(false);
   useEffect(() => {
     backupIsDue(db).then(setDue);
   }, []);
@@ -30,9 +34,16 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
     const suggestions = Object.fromEntries(
       LIFTS.map((l) => [l, suggest({ lift: l, week: states[l].week, sessions, have: haveSet(equipment), dumbbellMax: equipment.dumbbellMax, today })]),
     ) as Record<Lift, Suggestion[]>;
-    return { states, loading, percents, equipment, suggestions };
+    const automatic = suggestions.strict;
+    const plan = activeItems(await getPlan());
+    if (plan.length) suggestions.strict = plan.map((i) => suggestPlanned(i, { week: states.strict.week, sessions, dumbbellMax: equipment.dumbbellMax }));
+    const { friend } = await linkState();
+    return { states, loading, percents, equipment, suggestions, automatic, friend };
   });
 
+  if (editingPlan && data) {
+    return <PlanEditor friend={data.friend} suggestions={data.automatic} onClose={() => { setEditingPlan(false); scrollTo(0, 0); }} />;
+  }
   return (
     <section>
       <h1>Today</h1>
@@ -82,6 +93,11 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
                   ))}
                 </ul>
               </details>
+              {lift === 'strict' && (
+                <button class="btn small-btn" onClick={() => { setEditingPlan(true); scrollTo(0, 0); }}>
+                  {data.friend ? `Edit exercises with ${data.friend.name}` : 'Edit exercises'}
+                </button>
+              )}
               <button class="btn primary" onClick={() => onStartDay(lift, data.suggestions[lift])}>
                 Start {LIFT_NAMES[lift]} day
               </button>
