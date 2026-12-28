@@ -6,6 +6,7 @@ Data lives on the phone in IndexedDB; export/import JSON for backups.
 ## Features
 
 - **Today**: the Juggernaut prescription for bench and strict press (your sheet's percentages, 5 lb rounding, plates per side) plus accessory suggestions.
+- **Strict day list**: linked friends share one exercise list that either can edit, even offline. Weights and logs stay personal.
 - **Log**: one-handed entry with steppers, band colours, flags (cheat/failed/help/barely/drop), rating, injury tags; edit and delete. Program days move the program forward; extra days don't.
 - **Import**: paste your notes, preview with a review list and date warnings, fix and re-read, then save.
 - **Progress**: maxes and a bench goal, + set reps vs target by wave, weekly volume, accessory trends, stalls, consistency, injuries.
@@ -29,7 +30,7 @@ Every push to `main` runs tests, builds, and publishes to GitHub Pages
 
 ## Friend link
 
-Two linked phones share a small snapshot (maxes, test results, recent bench and strict sets) through
+Two linked phones share a small snapshot (maxes, test results, recent bench and strict sets, and the shared strict day list) through
 `worker/index.js`, which runs on Cloudflare Pages (project `lifting-link`) with a D1 database of the same name.
 Bodyweight, injuries, ratings and notes are never sent. Unlinking deletes both snapshots.
 

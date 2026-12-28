@@ -1,4 +1,5 @@
 import { amrapPoints, mainSets } from './analysis';
+import { type PlanItem, readPlan } from './plan';
 import type { MaxPoint, ProgramState } from './program';
 import { type Lift, LIFTS, type Session, type Week, WAVES, type WaveId } from './types';
 
@@ -7,6 +8,8 @@ export interface Snapshot {
   v: 1;
   lifts: Record<Lift, { max: number; wave: WaveId; week: Week; history: SharedMax[]; tests: SharedTest[] }>;
   recent: SharedSession[];
+  /** The strict day list both phones edit. */
+  plan: PlanItem[];
 }
 export interface SharedMax { date: string; max: number }
 export interface SharedTest { date: string; weight?: number; reps: number; target: number }
@@ -17,7 +20,7 @@ const RECENT_PER_LIFT = 6;
 const TESTS_PER_LIFT = 6;
 
 export function buildSnapshot(
-  sessions: Session[], states: Record<Lift, ProgramState>, history: Record<Lift, MaxPoint[]>, today: string,
+  sessions: Session[], states: Record<Lift, ProgramState>, history: Record<Lift, MaxPoint[]>, today: string, plan: PlanItem[] = [],
 ): Snapshot {
   const tests = amrapPoints(sessions).filter((p) => p.test);
   const lifts = {} as Snapshot['lifts'];
@@ -42,7 +45,7 @@ export function buildSnapshot(
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     recent.push(...done.slice(-RECENT_PER_LIFT));
   }
-  return { v: 1, lifts, recent };
+  return { v: 1, lifts, recent, plan };
 }
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -73,7 +76,7 @@ export function readSnapshot(raw: unknown): Snapshot | null {
     if (!lift || !isDate(r.date)) return [];
     return [{ date: r.date, lift, wave: wave(r.wave), week: week(r.week), sets: list(r.sets).map((x) => ({ weight: num(x.weight), reps: num(x.reps), plus: x.plus === true })) }];
   });
-  return { v: 1, lifts, recent };
+  return { v: 1, lifts, recent, plan: readPlan(s.plan) };
 }
 
 export interface GainLine { pct: number; points: { date: string; pct: number; max: number }[] }

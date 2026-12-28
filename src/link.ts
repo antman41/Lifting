@@ -1,5 +1,6 @@
 import { db, getKV, setKV } from './db';
 import { buildSnapshot, readSnapshot, type Snapshot } from './friend';
+import { getPlan, mergeIn } from './plan';
 import { allSessions, maxHistory, notifyChange, onDataChange, programStates, todayISO } from './store';
 
 /** The friend link's address. VITE_LINK_API points tests at a local copy. */
@@ -103,7 +104,7 @@ export async function unlink() {
 
 export async function mySnapshot(): Promise<Snapshot> {
   const history = { bench: await maxHistory('bench'), strict: await maxHistory('strict') };
-  return buildSnapshot(await allSessions(), await programStates(), history, todayISO());
+  return buildSnapshot(await allSessions(), await programStates(), history, todayISO(), await getPlan());
 }
 
 async function syncOnce() {
@@ -112,13 +113,15 @@ async function syncOnce() {
     const { friend } = await call<{ friend: { name: unknown; snapshot: unknown; updatedAt?: number } | null }>('GET', '/friend');
     // Nothing is uploaded until someone is linked.
     if (!friend) return;
+    const theirs = readSnapshot(friend.snapshot);
+    if (theirs) await mergeIn(theirs.plan);
     const mine = await mySnapshot();
     const text = JSON.stringify(mine);
     if (text !== (await getKV(db, 'link.pushed'))) {
       await call('PUT', '/me', { snapshot: mine });
       await setKV(db, 'link.pushed', text);
     }
-    const next: FriendData = { name: String(friend.name), snapshot: readSnapshot(friend.snapshot), updatedAt: friend.updatedAt };
+    const next: FriendData = { name: String(friend.name), snapshot: theirs, updatedAt: friend.updatedAt };
     if (JSON.stringify(next) !== JSON.stringify(await getKV(db, 'link.friend'))) {
       await setKV(db, 'link.friend', next);
       await db.kv.delete('link.invite');
