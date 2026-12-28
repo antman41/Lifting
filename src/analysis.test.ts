@@ -54,4 +54,17 @@ describe('rest vs performance', () => {
     expect(r.bestAccessories).toBe('2:30–3:30');
     expect(r.bestPlus).toBe('3:30–4:30');
   });
+
+  it('leaves out forgotten and accidental taps', () => {
+    const s: import('./types').Session = {
+      id: 'x', date: '2026-12-20', order: 0, createdAt: '', tags: [],
+      exercises: [{ name: 'Curls', kind: 'accessory', sets: [
+        { weight: 30, reps: 10 }, { weight: 30, reps: 10, restSec: 180 }, { weight: 30, reps: 10, restSec: 170 },
+        { weight: 30, reps: 10, restSec: 5 }, { weight: 30, reps: 9, restSec: 1500 }, { weight: 30, reps: 9, restSec: 190 },
+      ] }],
+    };
+    const r = restInsights([s]);
+    expect(r.ignored).toBe(2);
+    expect(r.timed).toBe(3);
+  });
 });

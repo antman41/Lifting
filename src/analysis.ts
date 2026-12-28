@@ -319,6 +319,15 @@ export interface RestInsight {
   bestAccessories?: string;
   /** Sets with a rest time recorded. */
   timed: number;
+  /** Rest times left out as outliers (forgotten or accidental taps). */
+  ignored: number;
+}
+
+/** Rest times that are clearly a mistake: under 20 s (double tap), over 10 min (forgot), or 3x off the usual rest. */
+export function restOutlierBounds(all: number[]): [number, number] {
+  const sorted = all.slice().sort((a, b) => a - b);
+  const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 180;
+  return [Math.max(20, median / 3), Math.min(600, median * 3)];
 }
 
 /**
@@ -330,12 +339,19 @@ export function restInsights(sessions: Session[]): RestInsight {
   const acc: number[][] = REST_BUCKETS.map(() => []);
   const bucketOf = (sec: number) => REST_BUCKETS.findIndex((b) => sec >= b.lo && sec < b.hi);
   let timed = 0;
+  let ignored = 0;
+  const allRest = sessions.flatMap((s) => s.exercises.flatMap((e) => e.sets.map((x) => x.restSec).filter((r): r is number => r !== undefined)));
+  const [lo, hi] = restOutlierBounds(allRest);
   for (const s of sessions) {
     for (const e of s.exercises) {
       if (!working(e)) continue;
       const sets = e.sets.filter((x) => !x.flags?.includes('warmup'));
       sets.forEach((x, i) => {
         if (x.restSec === undefined || x.reps === undefined) return;
+        if (x.restSec < lo || x.restSec > hi) {
+          ignored++;
+          return;
+        }
         timed++;
         const b = bucketOf(x.restSec);
         if (x.amrap && x.target) plus[b].push(x.reps - x.target);
@@ -354,5 +370,5 @@ export function restInsights(sessions: Session[]): RestInsight {
   };
   const p = toBuckets(plus);
   const a = toBuckets(acc);
-  return { plus: p, accessories: a, bestPlus: best(p), bestAccessories: best(a), timed };
+  return { plus: p, accessories: a, bestPlus: best(p), bestAccessories: best(a), timed, ignored };
 }
