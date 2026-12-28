@@ -8,6 +8,7 @@ import { Friend } from './screens/friend';
 import { Setup } from './screens/setup';
 import { Import } from './screens/import';
 import { programSession } from './sessions';
+import { loadDraft } from './draft';
 import { allSessions, getLoading, getPercents, needsSetup, programStates, useData } from './store';
 import type { Lift, Session } from './types';
 import type { Suggestion } from './suggest';
@@ -28,7 +29,8 @@ function tabFromHash(): TabId {
 }
 
 export function App() {
-  const [tab, setTab] = useState<TabId>(tabFromHash);
+  // A workout in progress reopens first.
+  const [tab, setTab] = useState<TabId>(() => (loadDraft() ? 'log' : tabFromHash()));
   const [draft, setDraft] = useState<Session>();
   const setup = useData(needsSetup);
   const [importing, setImporting] = useState(false);

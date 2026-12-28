@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
+import { clearDraft, loadDraft, saveDraft, type Step } from '../draft';
 import { BandDot, Chips, Stepper, toggle } from '../components';
 import { applyMaxRule } from '../program';
 import {
-  deleteSession, exerciseNames, exerciseTimes, finalize, INJURY_AREAS, lastSetsFor, leadingWarmups, programHints, programTargets, setOrder, saveSession, SESSION_TAGS, SPLITS,
+  deleteSession, exerciseNames, exerciseTimes, restsAfter, finalize, INJURY_AREAS, lastSetsFor, leadingWarmups, programHints, programTargets, setOrder, saveSession, SESSION_TAGS, SPLITS,
 } from '../sessions';
 import { getLoading, getNotesSettings, getPercents, useData } from '../store';
 import { runNotesShortcut, sessionToText, shareText } from '../notes-text';
@@ -12,10 +13,16 @@ import {
 } from '../types';
 
 export function SessionEditor({ initial, isNew, onClose }: { initial: Session; isNew: boolean; onClose: () => void }) {
-  const [s, setS] = useState<Session>(() => structuredClone(initial));
+  // A workout in progress is restored exactly as it was (sets, timers, arrow) after a reload or update.
+  const [saved] = useState(() => {
+    const d = isNew ? loadDraft() : null;
+    return d && d.session.id === initial.id ? d : null;
+  });
+  const [s, setS] = useState<Session>(() => structuredClone(saved?.session ?? initial));
   const names = useData(exerciseNames) ?? [];
   // Session clock and rest timer: nothing runs until "Start timer" is tapped.
-  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(saved?.startedAt ?? null);
+  const [restStartedAt, setRestStartedAt] = useState<number | null>(saved?.restStartedAt ?? null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (startedAt === null) return;
@@ -26,31 +33,39 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     const t = Date.now();
     setNow(t);
     setStartedAt(t);
+    setRestStartedAt(t);
   };
   const elapsed = startedAt === null ? 0 : Math.floor(Math.max(0, now - startedAt) / 1000);
 
   // Which set is up next: each Restart tap finishes the set the arrow is on and moves it along.
   const order = setOrder(s.exercises);
-  const [pos, setPos] = useState(0);
-  const [steps, setSteps] = useState<{ ex: number; set: number; at: number }[]>([]);
+  const [pos, setPos] = useState(saved?.pos ?? 0);
+  const [steps, setSteps] = useState<Step[]>(saved?.steps ?? []);
+  useEffect(() => {
+    if (isNew) saveDraft({ session: s, startedAt, restStartedAt, steps, pos });
+  }, [isNew, s, startedAt, restStartedAt, steps, pos]);
+  const rests = restsAfter(s.exercises, order, pos);
   const current = isNew && startedAt !== null ? order[pos] : undefined;
   const times = startedAt === null ? new Map<number, number>() : exerciseTimes(steps, startedAt);
   const finishSet = () => {
     const cur = order[pos];
     if (!cur) return;
     const at = Date.now();
-    // Mark the set done: fill planned reps if still empty, and keep the time since the last set.
+    // Mark the set done: fill planned reps if still empty, and keep the time since the last rest started.
     const prev = steps.at(-1);
+    const rested = restsAfter(s.exercises, order, pos);
     const exercises = s.exercises.slice();
     const e = { ...exercises[cur.ex], sets: exercises[cur.ex].sets.slice() };
     const x = { ...e.sets[cur.set] };
     if (x.reps === undefined && !x.amrap && x.target !== undefined) x.reps = x.target;
-    if (prev) x.restSec = Math.round((at - prev.at) / 1000);
+    if (prev && prev.rested !== false) x.restSec = Math.round((at - prev.at) / 1000);
     e.sets[cur.set] = x;
     exercises[cur.ex] = e;
     setS({ ...s, exercises });
-    setSteps([...steps, { ...cur, at }]);
+    setSteps([...steps, { ...cur, at, rested }]);
     setPos(pos + 1);
+    // One rest timer per superset round: it only restarts after the last exercise in the round.
+    if (rested) setRestStartedAt(at);
     setTimeout(() => document.querySelector('.set-row.current')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
   const jumpTo = (ex: number, set: number) => {
@@ -85,6 +100,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       );
       if (!ok) return;
     }
+    clearDraft();
     await saveSession(
       isNew && startedAt !== null
         ? {
@@ -97,6 +113,13 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     onClose();
     const notes = await getNotesSettings();
     if (notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
+  };
+  const cancel = () => {
+    if (isNew) {
+      if (!confirm('Discard this workout? Nothing in it will be saved.')) return;
+      clearDraft();
+    }
+    onClose();
   };
   const remove = async () => {
     if (!confirm('Delete this session? This cannot be undone (unless you have a backup).')) return;
@@ -111,7 +134,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
   return (
     <section class="editor">
       <div class="editor-bar">
-        <button class="link" onClick={onClose}>Cancel</button>
+        <button class="link" onClick={cancel}>Cancel</button>
         <div class="editor-title">
           <strong>{isNew ? 'New session' : 'Edit session'}</strong>
           {isNew && startedAt !== null ? (
@@ -124,7 +147,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
-      {isNew && startedAt !== null && <RestTimer now={now} startedAt={startedAt} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
+      {isNew && startedAt !== null && <RestTimer now={now} startedAt={restStartedAt ?? startedAt} rests={rests} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
 
       {p && (
         <div class="card program-card">
@@ -423,9 +446,8 @@ const REST_KEY = 'restSeconds';
  * Rest timer: counts down from the set length (default 3:00, adjustable, remembered).
  * At zero the screen flashes and keeps flashing, counting the extra time, until Restart is tapped.
  */
-function RestTimer({ now, startedAt: sessionStart, onRestart, nextLabel }: { now: number; startedAt: number; onRestart: () => void; nextLabel: string }) {
+function RestTimer({ now, startedAt, rests, onRestart, nextLabel }: { now: number; startedAt: number; rests: boolean; onRestart: () => void; nextLabel: string }) {
   const [length, setLength] = useState(() => Number(localStorage.getItem(REST_KEY)) || 180);
-  const [startedAt, setStartedAt] = useState(sessionStart);
   const left = length - Math.floor(Math.max(0, now - startedAt) / 1000);
   const done = left <= 0;
   const adjust = (d: number) => {
@@ -444,8 +466,10 @@ function RestTimer({ now, startedAt: sessionStart, onRestart, nextLabel }: { now
         <button class="mini" onClick={() => adjust(-30)} aria-label="30 seconds shorter">−30s</button>
         <span class="rest-len muted small">{clock(length)}</span>
         <button class="mini" onClick={() => adjust(30)} aria-label="30 seconds longer">+30s</button>
-        <button class={done ? 'mini on' : 'mini'} onClick={() => { setStartedAt(Date.now()); onRestart(); }}>Restart</button>
-        <div class="rest-next muted small">Up next: {nextLabel}. Tap Restart after each set.</div>
+        <button class={done ? 'mini on' : 'mini'} onClick={onRestart}>{rests ? 'Restart' : 'Next ↓'}</button>
+        <div class="rest-next muted small">
+          Up next: {nextLabel}. {rests ? 'Tap Restart after each set.' : 'Superset: tap Next to go straight to the other exercise; rest starts after it.'}
+        </div>
       </div>
     </>
   );
