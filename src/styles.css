@@ -239,3 +239,8 @@ table.data th { color: var(--muted); font-weight: 600; }
 
 .rest-row { display: grid; grid-template-columns: 1fr 56px auto; gap: 8px; margin: 4px 0; }
 .rest-row b { text-align: right; }
+.stat-row.people { flex-wrap: wrap; }
+.stat-row.people .stat { min-width: 92px; }
+.svg .axis.end { fill: var(--text); }
+.quiet { margin-bottom: 10px; }
+.quiet p { margin: 0; }

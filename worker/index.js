@@ -1,12 +1,13 @@
 /**
- * Friend link: stores the latest shared numbers for two linked phones (see README, "Friend link").
- * Each phone has a random key; only its hash is stored. A phone can read only the friend it is linked to.
+ * Friend link: stores the latest shared numbers for a small group of linked phones (see README, "Friend link").
+ * Each phone has a random key; only its hash is stored. A phone can read only the people in its own group.
  */
 const DAY = 86_400_000;
 const INVITE_TTL = DAY;
 const UNLINKED_TTL = 7 * DAY;
 const MAX_BODY = 64 * 1024;
 const MAX_UNLINKED = 500;
+const MAX_GROUP = 4;
 /** No 0/O or 1/I/L, so a code can be read out loud. */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -75,7 +76,7 @@ async function caller(request, db, required) {
 }
 
 async function createUser(db, name, now) {
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM users WHERE friend_id IS NULL').first();
+  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM users WHERE group_id IS NULL').first();
   if (n >= MAX_UNLINKED) throw new Refusal(503, 'busy');
   const id = crypto.randomUUID();
   const token = randomToken();
@@ -83,13 +84,16 @@ async function createUser(db, name, now) {
   return { id, token };
 }
 
+const groupSize = async (db, groupId) => (groupId ? (await db.prepare('SELECT COUNT(*) AS n FROM users WHERE group_id = ?').bind(groupId).first()).n : 1);
+
+/** Makes a one-time code. Anyone in a group can invite the next person into it. */
 async function invite(request, db, now) {
   const me = await caller(request, db, false);
-  if (me?.friend_id) throw new Refusal(409, 'already_linked');
   const name = cleanName((await readBody(request)).name);
+  if ((await groupSize(db, me?.group_id)) >= MAX_GROUP) throw new Refusal(409, 'group_full');
   await db.batch([
     db.prepare('DELETE FROM invites WHERE expires_at <= ?').bind(now),
-    db.prepare('DELETE FROM users WHERE friend_id IS NULL AND created_at < ? AND id != ? AND id NOT IN (SELECT user_id FROM invites)').bind(now - UNLINKED_TTL, me?.id ?? ''),
+    db.prepare('DELETE FROM users WHERE group_id IS NULL AND created_at < ? AND id != ? AND id NOT IN (SELECT user_id FROM invites)').bind(now - UNLINKED_TTL, me?.id ?? ''),
   ]);
   const user = me ?? (await createUser(db, name, now));
   const code = randomCode();
@@ -101,53 +105,73 @@ async function invite(request, db, now) {
   return json({ code, expiresAt, token: user.token });
 }
 
+/** Withdraws my code. */
+async function cancelInvite(request, db) {
+  const me = await caller(request, db, true);
+  await db.batch([
+    db.prepare('DELETE FROM invites WHERE user_id = ?').bind(me.id),
+    db.prepare('DELETE FROM users WHERE id = ? AND group_id IS NULL').bind(me.id),
+  ]);
+  return json({ ok: true });
+}
+
+/** Joins the group of whoever made the code. */
 async function link(request, db, now) {
   const me = await caller(request, db, false);
-  if (me?.friend_id) throw new Refusal(409, 'already_linked');
+  if (me?.group_id) throw new Refusal(409, 'already_linked');
   const body = await readBody(request);
   const name = cleanName(body.name);
   const codeHash = await sha256(String(body.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-  const found = await db.prepare('SELECT user_id FROM invites WHERE code_hash = ? AND expires_at > ?').bind(codeHash, now).first();
-  if (!found) throw new Refusal(404, 'bad_code');
-  if (found.user_id === me?.id) throw new Refusal(400, 'own_code');
+  const host = await db.prepare('SELECT users.id, users.group_id FROM invites JOIN users ON users.id = invites.user_id WHERE code_hash = ? AND expires_at > ?').bind(codeHash, now).first();
+  if (!host) throw new Refusal(404, 'bad_code');
+  if (host.id === me?.id) throw new Refusal(400, 'own_code');
+  if ((await groupSize(db, host.group_id)) >= MAX_GROUP) throw new Refusal(409, 'group_full');
   // Deleting is what claims the code, so two phones can't both use it.
   const claimed = await db.prepare('DELETE FROM invites WHERE code_hash = ? RETURNING user_id').bind(codeHash).first();
   if (!claimed) throw new Refusal(404, 'bad_code');
   const user = me ?? (await createUser(db, name, now));
   const [, joined] = await db.batch([
-    db.prepare('UPDATE users SET friend_id = ? WHERE id = ? AND friend_id IS NULL').bind(user.id, claimed.user_id),
-    db.prepare('UPDATE users SET friend_id = ?1, name = ?2 WHERE id = ?3 AND friend_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND friend_id = ?3)').bind(claimed.user_id, name, user.id),
+    db.prepare('UPDATE users SET group_id = COALESCE(group_id, id) WHERE id = ?').bind(host.id),
+    db.prepare('UPDATE users SET name = ?1, group_id = (SELECT group_id FROM users WHERE id = ?2) WHERE id = ?3 AND group_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE id = ?2)').bind(name, host.id, user.id),
     db.prepare('DELETE FROM invites WHERE user_id = ?').bind(user.id),
   ]);
-  if (!joined.meta.changes) {
-    await db.prepare('UPDATE users SET friend_id = NULL WHERE id = ? AND friend_id = ?').bind(claimed.user_id, user.id).run();
-    throw new Refusal(409, 'already_linked');
-  }
+  if (!joined.meta.changes) throw new Refusal(404, 'bad_code');
   return json({ token: user.token });
 }
 
-async function friend(request, db) {
-  const me = await caller(request, db, true);
-  if (!me.friend_id) return json({ friend: null });
-  const f = await db.prepare('SELECT name, snapshot, updated_at FROM users WHERE id = ?').bind(me.friend_id).first();
-  return json({ friend: f && { name: f.name, snapshot: f.snapshot ? JSON.parse(f.snapshot) : null, updatedAt: f.updated_at } });
+/** Everyone else in my group, in the order they started. */
+async function others(db, me) {
+  if (!me.group_id) return [];
+  const { results } = await db.prepare('SELECT id, name, snapshot, updated_at FROM users WHERE group_id = ? AND id != ? ORDER BY created_at, id').bind(me.group_id, me.id).all();
+  return results.map((f) => ({ id: f.id, name: f.name, snapshot: f.snapshot ? JSON.parse(f.snapshot) : null, updatedAt: f.updated_at }));
+}
+
+async function friends(request, db) {
+  return json({ friends: await others(db, await caller(request, db, true)) });
+}
+
+/** For app versions from before groups, which show one friend. */
+async function firstFriend(request, db) {
+  const [f] = await others(db, await caller(request, db, true));
+  return json({ friend: f ?? null });
 }
 
 async function save(request, db, now) {
   const me = await caller(request, db, true);
-  if (!me.friend_id) throw new Refusal(409, 'not_linked');
+  if (!me.group_id) throw new Refusal(409, 'not_linked');
   const { snapshot } = await readBody(request);
   if (!snapshot || typeof snapshot !== 'object') throw new Refusal(400, 'bad_snapshot');
   await db.prepare('UPDATE users SET snapshot = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(snapshot), now, me.id).run();
   return json({ ok: true });
 }
 
-/** Ends the link and deletes what both phones shared. */
-async function unlink(request, db) {
+/** Leaves the group and deletes what I shared. A group needs two people, so the last one left is removed too. */
+async function leave(request, db) {
   const me = await caller(request, db, true);
   await db.batch([
-    db.prepare('DELETE FROM invites WHERE user_id = ?').bind(me.id),
-    db.prepare('DELETE FROM users WHERE id = ?1 OR friend_id = ?1').bind(me.id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(me.id),
+    db.prepare('DELETE FROM users WHERE group_id = ?1 AND (SELECT COUNT(*) FROM users WHERE group_id = ?1) = 1').bind(me.group_id),
+    db.prepare('DELETE FROM invites WHERE user_id NOT IN (SELECT id FROM users)'),
   ]);
   return json({ ok: true });
 }
@@ -161,9 +185,11 @@ export default {
         case 'GET /health': return json({ ok: true });
         case 'POST /invite': return await invite(request, env.DB, now);
         case 'POST /link': return await link(request, env.DB, now);
-        case 'GET /friend': return await friend(request, env.DB);
+        case 'DELETE /invite': return await cancelInvite(request, env.DB);
+        case 'GET /friends': return await friends(request, env.DB);
+        case 'GET /friend': return await firstFriend(request, env.DB);
         case 'PUT /me': return await save(request, env.DB, now);
-        case 'DELETE /me': return await unlink(request, env.DB);
+        case 'DELETE /me': return await leave(request, env.DB);
         default: throw new Refusal(404, 'not_found');
       }
     } catch (e) {

@@ -14,17 +14,17 @@ const history = { bench: byLift('bench'), strict: byLift('strict') };
 
 describe('compareGains', () => {
   it('starts both people from the first date both have a max', () => {
-    const g = compareGains(byLift('bench'), [{ date: '2026-08-01', max: 200 }, { date: '2026-09-01', max: 210 }], '2026-12-21')!;
+    const g = compareGains([byLift('bench'), [{ date: '2026-08-01', max: 200 }, { date: '2026-09-01', max: 210 }]], '2026-12-21')!;
     expect(g.start).toBe('2026-08-01');
-    expect(g.a.pct).toBe(3.6); // 284.4 -> 294.5
-    expect(g.b.pct).toBe(5);
-    expect(g.b.points.at(-1)).toEqual({ date: '2026-12-21', pct: 5, max: 210 });
+    expect(g.lines[0].pct).toBe(3.6); // 284.4 -> 294.5
+    expect(g.lines[1].pct).toBe(5);
+    expect(g.lines[1].points.at(-1)).toEqual({ date: '2026-12-21', pct: 5, max: 210 });
   });
   it('is zero for both on the day the second person joins', () => {
-    const g = compareGains(byLift('bench'), [{ date: '2026-12-21', max: 185 }], '2026-12-21')!;
-    expect([g.a.pct, g.b.pct]).toEqual([0, 0]);
+    const g = compareGains([byLift('bench'), [{ date: '2026-12-21', max: 185 }]], '2026-12-21')!;
+    expect([g.lines[0].pct, g.lines[1].pct]).toEqual([0, 0]);
   });
-  it('needs a max from both', () => expect(compareGains([], [{ date: '2026-12-21', max: 1 }], '2026-12-21')).toBeNull());
+  it('needs a max from everyone', () => expect(compareGains([[], [{ date: '2026-12-21', max: 1 }]], '2026-12-21')).toBeNull());
 });
 
 describe('snapshot', () => {

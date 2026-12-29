@@ -4,6 +4,7 @@ import { backupIsDue } from '../backup';
 import { AMRAP_GUIDE, platesPerSide, prescribe } from '../program';
 import { allSessions, getEquipment, getLoading, getPercents, programStates, todayISO, useData } from '../store';
 import { haveSet } from '../equipment';
+import { listNames } from '../friend';
 import { linkState } from '../link';
 import { activeItems, getPlan } from '../plan';
 import { PlanEditor } from './plan-editor';
@@ -37,12 +38,12 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
     const automatic = suggestions.strict;
     const plan = activeItems(await getPlan());
     if (plan.length) suggestions.strict = plan.map((i) => suggestPlanned(i, { week: states.strict.week, sessions, dumbbellMax: equipment.dumbbellMax }));
-    const { friend } = await linkState();
-    return { states, loading, percents, equipment, suggestions, automatic, friend };
+    const friends = (await linkState()).friends.map((f) => f.name);
+    return { states, loading, percents, equipment, suggestions, automatic, friends };
   });
 
   if (editingPlan && data) {
-    return <PlanEditor friend={data.friend} suggestions={data.automatic} onClose={() => { setEditingPlan(false); scrollTo(0, 0); }} />;
+    return <PlanEditor friends={data.friends} suggestions={data.automatic} onClose={() => { setEditingPlan(false); scrollTo(0, 0); }} />;
   }
   return (
     <section>
@@ -95,7 +96,7 @@ export function Today({ onOpenSettings, onStartDay }: TodayProps) {
               </details>
               {lift === 'strict' && (
                 <button class="btn small-btn" onClick={() => { setEditingPlan(true); scrollTo(0, 0); }}>
-                  {data.friend ? `Edit exercises with ${data.friend.name}` : 'Edit exercises'}
+                  {data.friends.length ? `Edit exercises with ${listNames(data.friends)}` : 'Edit exercises'}
                 </button>
               )}
               <button class="btn primary" onClick={() => onStartDay(lift, data.suggestions[lift])}>
