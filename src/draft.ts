@@ -18,6 +18,8 @@ export interface OpenDraft {
   restStartedAt: number | null;
   steps: Step[];
   pos: number;
+  /** A saved workout reopened with Resume (saving updates it instead of adding a new one). */
+  resumed?: boolean;
 }
 
 const KEY = 'openDraft';

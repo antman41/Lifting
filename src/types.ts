@@ -88,6 +88,8 @@ export interface Session {
   source?: 'app' | 'import';
   /** Import warnings shown again in the log (e.g. out-of-order date). */
   importFlags?: string[];
+  /** Where the set arrow was when the workout was saved, so Resume picks up there. */
+  nextSet?: { ex: number; set: number };
   /** How long the session took, from tapping start to Save (seconds). */
   durationSec?: number;
 }

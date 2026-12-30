@@ -15,9 +15,12 @@ import {
 export function SessionEditor({ initial, isNew, onClose }: { initial: Session; isNew: boolean; onClose: () => void }) {
   // A workout in progress is restored exactly as it was (sets, timers, arrow) after a reload or update.
   const [saved] = useState(() => {
-    const d = isNew ? loadDraft() : null;
+    const d = loadDraft();
     return d && d.session.id === initial.id ? d : null;
   });
+  // A saved workout can be resumed: timers and arrow come back and it's kept safe like a new one.
+  const [resumed, setResumed] = useState(!isNew && !!saved?.resumed);
+  const live = isNew || resumed;
   const [s, setS] = useState<Session>(() => structuredClone(saved?.session ?? initial));
   const names = useData(exerciseNames) ?? [];
   // Session clock and rest timer: nothing runs until "Start timer" is tapped.
@@ -42,10 +45,23 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
   const [pos, setPos] = useState(saved?.pos ?? 0);
   const [steps, setSteps] = useState<Step[]>(saved?.steps ?? []);
   useEffect(() => {
-    if (isNew) saveDraft({ session: s, startedAt, restStartedAt, steps, pos });
-  }, [isNew, s, startedAt, restStartedAt, steps, pos]);
+    if (live) saveDraft({ session: s, startedAt, restStartedAt, steps, pos, resumed: !isNew });
+  }, [live, s, startedAt, restStartedAt, steps, pos]);
   const rests = restsAfter(s.exercises, order, pos);
-  const current = isNew && startedAt !== null ? order[pos] : undefined;
+  const current = live && startedAt !== null ? order[pos] : undefined;
+  const resume = () => {
+    const t = Date.now();
+    // The clock carries on from how long the workout had already taken.
+    setNow(t);
+    setStartedAt(t - (s.durationSec ?? 0) * 1000);
+    setRestStartedAt(t);
+    // The arrow goes back to where it was at save, or else to the first set that isn't filled in.
+    const at = s.nextSet;
+    let k = at ? order.findIndex((o) => o.ex === at.ex && o.set === at.set) : -1;
+    if (k < 0) k = order.findIndex((o) => s.exercises[o.ex].sets[o.set]?.reps === undefined);
+    setPos(k >= 0 ? k : order.length);
+    setResumed(true);
+  };
   const times = startedAt === null ? new Map<number, number>() : exerciseTimes(steps, startedAt);
   const finishSet = () => {
     const cur = order[pos];
@@ -102,21 +118,26 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     }
     clearDraft();
     await saveSession(
-      isNew && startedAt !== null
+      live && startedAt !== null
         ? {
             ...s,
             durationSec: Math.floor((Date.now() - startedAt) / 1000),
-            exercises: s.exercises.map((e, i) => (times.get(i) ? { ...e, durationSec: times.get(i) } : e)),
+            nextSet: order[pos],
+            exercises: s.exercises.map((e, i) => (times.get(i) ? { ...e, durationSec: (resumed ? e.durationSec ?? 0 : 0) + times.get(i)! } : e)),
           }
         : s,
     );
     onClose();
+    // Only brand-new workouts go to Notes automatically; an edit would add a second copy.
     const notes = await getNotesSettings();
-    if (notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
+    if (isNew && notes.autoSend) runNotesShortcut(notes, sessionToText(finalize(s)));
   };
   const cancel = () => {
     if (isNew) {
       if (!confirm('Discard this workout? Nothing in it will be saved.')) return;
+      clearDraft();
+    } else if (resumed) {
+      if (!confirm('Stop without saving? Anything you added since you tapped Resume will be lost.')) return;
       clearDraft();
     }
     onClose();
@@ -136,18 +157,20 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
       <div class="editor-bar">
         <button class="link" onClick={cancel}>Cancel</button>
         <div class="editor-title">
-          <strong>{isNew ? 'New session' : 'Edit session'}</strong>
-          {isNew && startedAt !== null ? (
+          <strong>{isNew ? 'New session' : resumed ? 'Resumed session' : 'Edit session'}</strong>
+          {live && startedAt !== null ? (
             <span class="session-clock" aria-label="Session time">{clock(elapsed)}</span>
           ) : isNew ? (
             <button class="start-timer" onClick={startTimer}>▶ Start timer</button>
+          ) : !isNew && !resumed ? (
+            <button class="start-timer" onClick={resume}>▶ Resume workout</button>
           ) : s.durationSec ? (
             <span class="muted small">Took {clock(s.durationSec)}</span>
           ) : null}
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
-      {isNew && startedAt !== null && <RestTimer now={now} startedAt={restStartedAt ?? startedAt} rests={rests} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
+      {live && startedAt !== null && <RestTimer now={now} startedAt={restStartedAt ?? startedAt} rests={rests} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
 
       {p && (
         <div class="card program-card">

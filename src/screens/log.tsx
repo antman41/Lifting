@@ -21,7 +21,7 @@ export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
     if (draft) return { session: draft, isNew: true };
     // Bring back a workout that was open when the app reloaded or you switched tabs.
     const open = loadDraft();
-    return open ? { session: open.session, isNew: true } : null;
+    return open ? { session: open.session, isNew: !open.resumed } : null;
   });
   const [shown, setShown] = useState(PAGE);
   const [query, setQuery] = useState('');
