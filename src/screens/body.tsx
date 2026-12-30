@@ -23,7 +23,8 @@ export function Body() {
     entries: (await db.bodyweight.toArray()).sort((a, b) => (a.date < b.date ? -1 : 1)),
     profile: await getProfile(),
   }));
-  const [lb, setLb] = useState<number | undefined>();
+  // null = not touched yet (show the last weigh-in); undefined = cleared while typing.
+  const [lb, setLb] = useState<number | undefined | null>(null);
   const [date, setDate] = useState(todayISO());
   if (!data) return <section><h1>Body</h1></section>;
 
@@ -31,12 +32,13 @@ export function Body() {
   const t = trend(entries, todayISO());
   const current = t.avg7 ?? entries.at(-1)?.lb;
   const plan = current ? macroPlan(profile, current, t.lbPerWeek) : null;
-  const value = lb ?? entries.at(-1)?.lb ?? 195;
+  const value = lb === null ? entries.at(-1)?.lb ?? 195 : lb;
 
   const add = async () => {
+    if (value === undefined) return;
     const existing = entries.find((e) => e.date === date);
     await db.bodyweight.put({ id: existing?.id ?? newId(), date, lb: value });
-    setLb(undefined);
+    setLb(null);
     notifyChange();
   };
   // Read the saved profile fresh so quick edits in a row don't overwrite each other.
