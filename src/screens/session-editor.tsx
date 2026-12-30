@@ -63,13 +63,14 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     setResumed(true);
   };
   const times = startedAt === null ? new Map<number, number>() : exerciseTimes(steps, startedAt);
-  const finishSet = () => {
+  /** Marks the arrow's set done. skipRest: move on without starting a rest (nothing goes into the rest trends). */
+  const finishSet = (skipRest = false) => {
     const cur = order[pos];
     if (!cur) return;
     const at = Date.now();
     // Mark the set done: fill planned reps if still empty, and keep the time since the last rest started.
     const prev = steps.at(-1);
-    const rested = restsAfter(s.exercises, order, pos);
+    const rested = !skipRest && restsAfter(s.exercises, order, pos);
     const exercises = s.exercises.slice();
     const e = { ...exercises[cur.ex], sets: exercises[cur.ex].sets.slice() };
     const x = { ...e.sets[cur.set] };
@@ -82,6 +83,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
     setPos(pos + 1);
     // One rest timer per superset round: it only restarts after the last exercise in the round.
     if (rested) setRestStartedAt(at);
+    else if (skipRest) setRestStartedAt(null);
     setTimeout(() => document.querySelector('.set-row.current')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
   const jumpTo = (ex: number, set: number) => {
@@ -170,7 +172,7 @@ export function SessionEditor({ initial, isNew, onClose }: { initial: Session; i
         </div>
         <button class="link strong" onClick={save}>Save</button>
       </div>
-      {live && startedAt !== null && <RestTimer now={now} startedAt={restStartedAt ?? startedAt} rests={rests} onRestart={finishSet} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
+      {live && startedAt !== null && <RestTimer now={now} startedAt={restStartedAt} rests={rests} onRestart={() => finishSet()} onSkip={() => finishSet(true)} nextLabel={current ? nextSetLabel(s.exercises[current.ex], current.set) : 'All sets done'} />}
 
       {p && (
         <div class="card program-card">
@@ -469,10 +471,14 @@ const REST_KEY = 'restSeconds';
  * Rest timer: counts down from the set length (default 3:00, adjustable, remembered).
  * At zero the screen flashes and keeps flashing, counting the extra time, until Restart is tapped.
  */
-function RestTimer({ now, startedAt, rests, onRestart, nextLabel }: { now: number; startedAt: number; rests: boolean; onRestart: () => void; nextLabel: string }) {
+function RestTimer({
+  now, startedAt, rests, onRestart, onSkip, nextLabel,
+}: { now: number; startedAt: number | null; rests: boolean; onRestart: () => void; onSkip: () => void; nextLabel: string }) {
   const [length, setLength] = useState(() => Number(localStorage.getItem(REST_KEY)) || 180);
-  const left = length - Math.floor(Math.max(0, now - startedAt) / 1000);
-  const done = left <= 0;
+  // startedAt null: the last set was done with "No rest", so the timer sits idle.
+  const idle = startedAt === null;
+  const left = idle ? length : length - Math.floor(Math.max(0, now - startedAt) / 1000);
+  const done = !idle && left <= 0;
   const adjust = (d: number) => {
     const next = Math.max(15, Math.min(15 * 60, length + d));
     setLength(next);
@@ -483,15 +489,19 @@ function RestTimer({ now, startedAt, rests, onRestart, nextLabel }: { now: numbe
       {done && <div class="rest-flash" aria-hidden="true" />}
       <div class={done ? 'rest-bar done' : 'rest-bar'}>
         <div class="rest-time">
-          <span class="muted small">{done ? 'Rest over' : 'Rest'}</span>
-          <b>{done ? `+${clock(-left)}` : clock(left)}</b>
+          <span class="muted small">{idle ? 'No rest' : done ? 'Rest over' : 'Rest'}</span>
+          <b>{idle ? '—' : done ? `+${clock(-left)}` : clock(left)}</b>
         </div>
         <button class="mini" onClick={() => adjust(-30)} aria-label="30 seconds shorter">−30s</button>
         <span class="rest-len muted small">{clock(length)}</span>
         <button class="mini" onClick={() => adjust(30)} aria-label="30 seconds longer">+30s</button>
         <button class={done ? 'mini on' : 'mini'} onClick={onRestart}>{rests ? 'Restart' : 'Next ↓'}</button>
         <div class="rest-next muted small">
-          Up next: {nextLabel}. {rests ? 'Tap Restart after each set.' : 'Superset: tap Next to go straight to the other exercise; rest starts after it.'}
+          <span>
+            Up next: {nextLabel}.{' '}
+            {rests ? 'After each set: Restart to rest, or No rest to go straight on.' : 'Superset: tap Next to go straight to the other exercise; rest starts after it.'}
+          </span>
+          {rests && <button class="mini" onClick={onSkip}>No rest →</button>}
         </div>
       </div>
     </>

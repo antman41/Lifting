@@ -128,7 +128,8 @@ details.fold[open] > summary::after { content: '▾'; }
 .session-clock { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .rest-bar { position: sticky; top: calc(env(safe-area-inset-top) + 64px); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .rest-bar { flex-wrap: wrap; }
-.rest-next { flex-basis: 100%; }
+.rest-next { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
+.rest-next span { flex: 1; }
 .set-row.current { background: rgba(220, 38, 38, .12); border-radius: 12px; box-shadow: inset 3px 0 0 var(--accent); padding-top: 4px; padding-bottom: 4px; }
 .set-arrow { color: var(--accent); font-weight: 700; font-size: 13px; margin: 0 0 4px 6px; }
 .set-row.done .set-n { color: var(--ok, #22c55e); }
