@@ -4,6 +4,7 @@ import { allSessions, useData } from '../store';
 import { sessionHeadline, sessionSummary } from '../sessions';
 import type { Session } from '../types';
 import { SessionEditor } from './session-editor';
+import { loadDraft } from '../draft';
 import { blankSession } from '../sessions';
 
 export interface LogProps {
@@ -16,9 +17,12 @@ const PAGE = 40;
 
 export function Log({ draft, onDraftUsed, onOpenImport }: LogProps) {
   const sessions = useData(allSessions);
-  const [editing, setEditing] = useState<{ session: Session; isNew: boolean } | null>(
-    draft ? { session: draft, isNew: true } : null,
-  );
+  const [editing, setEditing] = useState<{ session: Session; isNew: boolean } | null>(() => {
+    if (draft) return { session: draft, isNew: true };
+    // Bring back a workout that was open when the app reloaded or you switched tabs.
+    const open = loadDraft();
+    return open ? { session: open.session, isNew: true } : null;
+  });
   const [shown, setShown] = useState(PAGE);
   const [query, setQuery] = useState('');
 

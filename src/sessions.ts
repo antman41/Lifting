@@ -180,3 +180,20 @@ export async function lastSetsFor(name: string, beforeDate?: string): Promise<Se
   }
   return undefined;
 }
+
+/** Index of the first exercise in the superset group that exercise `i` belongs to. */
+export function supersetLeader(exs: ExerciseEntry[], i: number): number {
+  while (i > 0 && exs[i]?.superset) i--;
+  return i;
+}
+
+/**
+ * Whether finishing step `pos` should start the rest timer. In a superset you go straight
+ * from one exercise to the next, so only the last exercise of each round starts the rest.
+ */
+export function restsAfter(exs: ExerciseEntry[], order: { ex: number; set: number }[], pos: number): boolean {
+  const cur = order[pos];
+  const next = order[pos + 1];
+  if (!cur || !next) return true;
+  return !(next.set === cur.set && next.ex !== cur.ex && supersetLeader(exs, next.ex) === supersetLeader(exs, cur.ex));
+}

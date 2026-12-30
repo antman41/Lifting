@@ -239,7 +239,10 @@ function RestCard({ sessions }: { sessions: Parameters<typeof restInsights>[0] }
     ));
   return (
     <div class="card">
-      <p class="muted small">Rest is the time between Restart taps (rest plus the set).</p>
+      <p class="muted small">
+        Rest is the time between Restart taps (rest plus the set).
+        {r.ignored ? ` ${r.ignored} time${r.ignored === 1 ? '' : 's'} left out as mistakes (way too short or too long).` : ''}
+      </p>
       <h3>+ sets: reps over target</h3>
       {r.plus.some((b) => b.n) ? rows(r.plus, (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`) : <p class="muted small">No timed + sets yet.</p>}
       {r.bestPlus && <p class="ok small">Best so far: {r.bestPlus} before your + set.</p>}

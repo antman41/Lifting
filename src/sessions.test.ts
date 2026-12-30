@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PERCENTS, DEFAULT_SEEDS, deriveState } from './program';
-import { exerciseTimes, finalize, leadingWarmups, programSession, sessionSummary, setOrder, setText } from './sessions';
+import { exerciseTimes, finalize, leadingWarmups, programSession, restsAfter, sessionSummary, setOrder, setText } from './sessions';
 import type { Session } from './types';
 import { DEFAULT_LOADING } from './store';
 
@@ -75,5 +75,18 @@ describe('finalize cleanup', () => {
     const out = finalize(s);
     expect(out.exercises.map((e) => e.name)).toEqual(['Bench', 'Skull crushers']);
     expect(out.exercises[1].sets).toEqual([{ weight: 95, reps: 8 }]);
+  });
+});
+
+describe('superset rest', () => {
+  it('only starts the rest timer after the last exercise of each superset round', () => {
+    const exs: Session['exercises'] = [
+      { name: 'Bench', kind: 'main', lift: 'bench', sets: [{}, {}] },
+      { name: 'Skulls', kind: 'accessory', sets: [{}, {}] },
+      { name: 'Curls', kind: 'accessory', superset: true, sets: [{}, {}, {}] },
+    ];
+    const order = setOrder(exs);
+    // Bench1 Bench2 | Skulls1 Curls1 | Skulls2 Curls2 | Curls3
+    expect(order.map((_, i) => restsAfter(exs, order, i))).toEqual([true, true, false, true, false, true, true]);
   });
 });
