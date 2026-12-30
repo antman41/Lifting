@@ -1,4 +1,4 @@
-/** Runs a pretend pair of phones through the live friend link, then deletes them. */
+/** Runs three pretend phones through the live friend link, then deletes them. */
 import assert from 'node:assert/strict';
 
 const API = process.env.LINK_API ?? 'https://lifting-link.pages.dev';
@@ -28,6 +28,11 @@ try {
   assert.equal(seen.friend.name, 'Check B');
   assert.deepEqual(seen.friend.snapshot, { hello: 1 });
   assert.equal((await call('GET', '/friend')).status, 401);
+  const more = await call('POST', '/invite', b.token, { name: 'Check B' });
+  const c = await call('POST', '/link', null, { name: 'Check C', code: more.code });
+  assert.equal(c.status, 200, c.error);
+  assert.deepEqual((await call('GET', '/friends', c.token)).friends.map((f) => f.name).sort(), ['Check A', 'Check B']);
+  assert.equal((await call('DELETE', '/me', c.token)).status, 200);
 } finally {
   assert.equal((await call('DELETE', '/me', a.token)).status, 200);
 }

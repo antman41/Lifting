@@ -10,7 +10,7 @@ Data lives on the phone in IndexedDB; export/import JSON for backups.
 - **Log**: one-handed entry with steppers, band colours, flags (cheat/failed/help/barely/drop), rating, injury tags; edit and delete. Program days move the program forward; extra days don't.
 - **Import**: paste your notes, preview with a review list and date warnings, fix and re-read, then save.
 - **Progress**: maxes and a bench goal, + set reps vs target by wave, weekly volume, accessory trends, stalls, consistency, injuries.
-- **Friend**: link two phones with a one-time code and compare maxes, % gained, test days and recent sets.
+- **Friend**: link up to four phones with one-time codes and compare maxes, % gained, test days and recent sets.
 - **Body**: weigh-ins, 7-day average, weekly rate, lean-gain calorie and macro targets.
 - **Settings**: program position and max, editable percentages, loading, equipment, backup export/import.
 
@@ -30,10 +30,10 @@ Every push to `main` runs tests, builds, and publishes to GitHub Pages
 
 ## Friend link
 
-Two linked phones share a small snapshot (maxes, test results, recent bench and strict sets, and the shared strict day list) through
+Up to four linked phones share a small snapshot (maxes, test results, recent bench and strict sets, and the shared strict day list) through
 `worker/index.js`, which runs on Cloudflare Pages (project `lifting-link`) with a D1 database of the same name.
-Bodyweight, injuries, ratings and notes are never sent. Unlinking deletes both snapshots.
+Bodyweight, injuries, ratings and notes are never sent. Everyone linked sees everyone else. Unlinking deletes your snapshot.
 
 The server is deployed separately from the app: pushing to `main` does not update it.
-`node scripts/check-link.mjs` tests the live server with two pretend phones and cleans up after itself.
+`node scripts/check-link.mjs` tests the live server with three pretend phones and cleans up after itself.
 Set `VITE_LINK_API` when building to use another server.

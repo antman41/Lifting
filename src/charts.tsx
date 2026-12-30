@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks';
 
 /** Red (bench) and blue (strict): validated dark-mode slots that stay distinct for colour-blind readers. */
 export const SERIES = ['#eb6263', '#338ced'];
+/** One colour per linked person, me first. Red and green are close for some colour-blind readers, so lines also carry names. */
+export const PEOPLE = [...SERIES, '#199e70', '#d5a021'];
 
 export interface LinePoint {
   x: number;
@@ -31,7 +33,7 @@ const dateLabel = (t: number, span: number) =>
   new Date(t).toLocaleDateString([], span < 75 * 86_400_000 ? { month: 'short', day: 'numeric' } : { month: 'short', year: '2-digit' });
 
 /** Line chart with tap-to-inspect. One y scale only. */
-export function LineChart({ series, height = 200, unit = '' }: { series: LineSeries[]; height?: number; unit?: string }) {
+export function LineChart({ series, height = 200, unit = '', endLabels }: { series: LineSeries[]; height?: number; unit?: string; endLabels?: boolean }) {
   const [sel, setSel] = useState<{ s: number; i: number } | null>(null);
   const all = series.flatMap((s) => s.points);
   if (all.length === 0) return <p class="muted small">No data yet.</p>;
@@ -43,10 +45,14 @@ export function LineChart({ series, height = 200, unit = '' }: { series: LineSer
   const y0 = Math.min(...ys) - pad;
   const y1 = Math.max(...ys) + pad;
   const H = height;
-  const sx = (x: number) => PAD.l + ((x - x0) / (x1 - x0)) * (W - PAD.l - PAD.r);
+  const right = endLabels ? 74 : PAD.r;
+  const sx = (x: number) => PAD.l + ((x - x0) / (x1 - x0)) * (W - PAD.l - right);
   const sy = (y: number) => H - PAD.b - ((y - y0) / (y1 - y0)) * (H - PAD.t - PAD.b);
   const yt = ticks(y0, y1);
   const xt = ticks(x0, x1, 3);
+  // Names at the line ends, pushed apart when lines finish close together.
+  const ends = endLabels ? series.flatMap((s) => (s.points.length ? [{ name: s.name, x: sx(s.points.at(-1)!.x), y: sy(s.points.at(-1)!.y) }] : [])).sort((a, b) => a.y - b.y) : [];
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
 
   const pick = (e: PointerEvent) => {
     const svg = e.currentTarget as SVGSVGElement;
@@ -85,7 +91,7 @@ export function LineChart({ series, height = 200, unit = '' }: { series: LineSer
       <svg viewBox={`0 0 ${W} ${H}`} class="svg" onPointerDown={pick} onPointerMove={(e) => e.buttons && pick(e)} role="img">
         {yt.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} class="grid" />
+            <line x1={PAD.l} x2={W - right} y1={sy(v)} y2={sy(v)} class="grid" />
             <text x={PAD.l - 6} y={sy(v) + 4} class="axis" text-anchor="end">{v}{unit}</text>
           </g>
         ))}
@@ -99,6 +105,9 @@ export function LineChart({ series, height = 200, unit = '' }: { series: LineSer
               <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length > 40 ? 2.5 : 4} fill={s.color} stroke="#111111" stroke-width="2" />
             ))}
           </g>
+        ))}
+        {ends.map((e) => (
+          <text key={e.name} x={e.x + 8} y={e.y + 4} class="axis end">{e.name.length > 9 ? `${e.name.slice(0, 8)}…` : e.name}</text>
         ))}
         {selP && (
           <>

@@ -55,7 +55,6 @@ describe('friend link server', () => {
     const c = await call('POST', '/invite', { body: { name: 'Cy' } });
     expect((await call('POST', '/link', { token: c.token, body: { name: 'Cy', code: c.code } })).error).toBe('own_code');
     const { a } = await pair();
-    expect((await call('POST', '/invite', { token: a, body: { name: 'Al' } })).error).toBe('already_linked');
     expect((await call('POST', '/link', { token: a, body: { name: 'Al', code: c.code } })).error).toBe('already_linked');
     // The refused attempt must not use up the code.
     expect((await call('POST', '/link', { body: { name: 'Di', code: c.code } })).status).toBe(200);
@@ -69,6 +68,43 @@ describe('friend link server', () => {
     expect((await call('GET', '/friend', { token: a })).status).toBe(401);
     expect((await call('GET', '/friend', { token: b })).status).toBe(401);
     expect((await call('GET', '/friend', { token: lone.token })).status).toBe(200);
+  });
+
+  it('lets the group invite a third person, and everyone sees everyone', async () => {
+    const { a, b } = await pair();
+    const { code } = await call('POST', '/invite', { token: b, body: { name: 'Bo' } });
+    const c = (await call('POST', '/link', { body: { name: 'Cy', code } })).token;
+    for (const [t, who] of [[a, 'a'], [b, 'b'], [c, 'c']]) await call('PUT', '/me', { token: t, body: { snapshot: { who } } });
+    const seen = async (t) => (await call('GET', '/friends', { token: t })).friends.map((f) => `${f.name}:${f.snapshot.who}`).sort();
+    expect(await seen(a)).toEqual(['Bo:b', 'Cy:c']);
+    expect(await seen(b)).toEqual(['Al:a', 'Cy:c']);
+    expect(await seen(c)).toEqual(['Al:a', 'Bo:b']);
+    // One leaves: the other two stay linked. Then one more: nobody is left.
+    await call('DELETE', '/me', { token: b });
+    expect(await seen(a)).toEqual(['Cy:c']);
+    expect((await call('GET', '/friends', { token: b })).status).toBe(401);
+    await call('DELETE', '/me', { token: a });
+    expect((await call('GET', '/friends', { token: c })).status).toBe(401);
+  });
+
+  it('stops at four people and keeps groups apart', async () => {
+    const { a } = await pair();
+    const other = await pair();
+    for (const name of ['Cy', 'Di']) {
+      const { code } = await call('POST', '/invite', { token: a, body: { name: 'Al' } });
+      expect((await call('POST', '/link', { body: { name, code } })).status).toBe(200);
+    }
+    expect((await call('POST', '/invite', { token: a, body: { name: 'Al' } })).error).toBe('group_full');
+    expect((await call('GET', '/friends', { token: a })).friends).toHaveLength(3);
+    expect((await call('GET', '/friends', { token: other.a })).friends).toHaveLength(1);
+  });
+
+  it('cancelling a code keeps the group', async () => {
+    const { a } = await pair();
+    const { code } = await call('POST', '/invite', { token: a, body: { name: 'Al' } });
+    await call('DELETE', '/invite', { token: a });
+    expect((await call('POST', '/link', { body: { name: 'Cy', code } })).error).toBe('bad_code');
+    expect((await call('GET', '/friends', { token: a })).friends).toHaveLength(1);
   });
 
   it('refuses oversized data', async () => {

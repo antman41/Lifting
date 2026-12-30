@@ -7,12 +7,12 @@ import { allSessions, maxHistory, notifyChange, onDataChange, programStates, tod
 const API = import.meta.env.VITE_LINK_API ?? 'https://lifting-link.pages.dev';
 
 export interface Invite { code: string; expiresAt: number }
-export interface FriendData { name: string; snapshot: Snapshot | null; updatedAt?: number }
+export interface FriendData { id: string; name: string; snapshot: Snapshot | null; updatedAt?: number }
 export interface LinkState {
   name: string;
   invite?: Invite;
-  friend?: FriendData;
-  /** The other phone ended the link. */
+  friends: FriendData[];
+  /** The others left, so the link is over. */
   ended: boolean;
 }
 
@@ -26,7 +26,8 @@ const MESSAGES: Record<string, string> = {
   name_needed: 'Enter your name first.',
   bad_code: "That code didn't work. It may have been used or be over a day old. Ask for a new one.",
   own_code: "That's your own code. Your friend enters it on their phone.",
-  already_linked: 'One of you is already linked with someone. Unlink first.',
+  already_linked: "You're already linked. Unlink first, or have them join you with a code from your phone.",
+  group_full: 'Four people is the most that can be linked.',
 };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -48,10 +49,16 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-const LINK_KEYS = ['link.token', 'link.invite', 'link.friend', 'link.pushed', 'link.ended'];
+const LINK_KEYS = ['link.token', 'link.invite', 'link.friend', 'link.friends', 'link.pushed', 'link.ended'];
 
 async function forget() {
   await db.kv.bulkDelete(LINK_KEYS);
+}
+
+/** What was last fetched. Versions before groups saved one friend, without an id. */
+async function savedFriends(): Promise<FriendData[]> {
+  const one = await getKV<Omit<FriendData, 'id'>>(db, 'link.friend');
+  return (await getKV<FriendData[]>(db, 'link.friends')) ?? (one ? [{ ...one, id: '' }] : []);
 }
 
 export async function linkState(): Promise<LinkState> {
@@ -59,7 +66,7 @@ export async function linkState(): Promise<LinkState> {
   return {
     name: (await getKV<string>(db, 'me.name')) ?? '',
     invite: invite && invite.expiresAt > Date.now() ? invite : undefined,
-    friend: await getKV<FriendData>(db, 'link.friend'),
+    friends: await savedFriends(),
     ended: !!(await getKV(db, 'link.ended')),
   };
 }
@@ -92,6 +99,18 @@ export async function enterCode(code: string, name: string) {
   await sync();
 }
 
+/** Withdraws my code without touching anyone already linked. */
+export async function cancelInvite() {
+  try {
+    await call('DELETE', '/invite');
+  } catch (e) {
+    if (!(e instanceof LinkError) || e.code !== 'unknown_key') throw e;
+  }
+  if ((await savedFriends()).length) await db.kv.delete('link.invite');
+  else await forget();
+  notifyChange();
+}
+
 export async function unlink() {
   try {
     await call('DELETE', '/me');
@@ -110,26 +129,28 @@ export async function mySnapshot(): Promise<Snapshot> {
 async function syncOnce() {
   if (!(await getKV(db, 'link.token'))) return;
   try {
-    const { friend } = await call<{ friend: { name: unknown; snapshot: unknown; updatedAt?: number } | null }>('GET', '/friend');
+    const { friends } = await call<{ friends: { id: unknown; name: unknown; snapshot: unknown; updatedAt?: number }[] }>('GET', '/friends');
     // Nothing is uploaded until someone is linked.
-    if (!friend) return;
-    const theirs = readSnapshot(friend.snapshot);
-    if (theirs) await mergeIn(theirs.plan);
+    if (!friends.length) return;
+    const next = friends.map((f): FriendData => ({ id: String(f.id), name: String(f.name), snapshot: readSnapshot(f.snapshot), updatedAt: f.updatedAt }));
+    for (const f of next) if (f.snapshot) await mergeIn(f.snapshot.plan);
     const mine = await mySnapshot();
     const text = JSON.stringify(mine);
     if (text !== (await getKV(db, 'link.pushed'))) {
       await call('PUT', '/me', { snapshot: mine });
       await setKV(db, 'link.pushed', text);
     }
-    const next: FriendData = { name: String(friend.name), snapshot: theirs, updatedAt: friend.updatedAt };
-    if (JSON.stringify(next) !== JSON.stringify(await getKV(db, 'link.friend'))) {
-      await setKV(db, 'link.friend', next);
-      await db.kv.delete('link.invite');
+    const before = await savedFriends();
+    if (JSON.stringify(next) !== JSON.stringify(before)) {
+      await setKV(db, 'link.friends', next);
+      await db.kv.delete('link.friend');
+      // Someone joined, so the code has been used.
+      if (next.length > before.length) await db.kv.delete('link.invite');
       notifyChange();
     }
   } catch (e) {
     if (!(e instanceof LinkError) || e.code !== 'unknown_key') throw e;
-    const wasLinked = await getKV(db, 'link.friend');
+    const wasLinked = (await savedFriends()).length > 0;
     await forget();
     if (wasLinked) await setKV(db, 'link.ended', true);
     notifyChange();

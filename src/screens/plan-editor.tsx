@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Stepper } from '../components';
-import { type FriendData, sync } from '../link';
+import { listNames } from '../friend';
+import { sync } from '../link';
 import { activeItems, editPlan, getPlan, planFromSuggestions } from '../plan';
 import { exerciseNames } from '../sessions';
 import { todayISO, useData } from '../store';
 import { LIBRARY, type Suggestion } from '../suggest';
 import { formatDate } from './log';
 
-/** Edits the strict day exercise list, which a linked friend shares. */
-export function PlanEditor({ friend, suggestions, onClose }: { friend?: FriendData; suggestions: Suggestion[]; onClose: () => void }) {
+/** Edits the strict day exercise list, which linked friends share. */
+export function PlanEditor({ friends, suggestions, onClose }: { friends: string[]; suggestions: Suggestion[]; onClose: () => void }) {
   const plan = useData(getPlan);
   const logged = useData(exerciseNames) ?? [];
   const [name, setName] = useState('');
@@ -26,8 +27,8 @@ export function PlanEditor({ friend, suggestions, onClose }: { friend?: FriendDa
     await editPlan({ type: 'add', name });
     setName('');
   };
-  const clear = () => confirm(friend
-    ? `Empty the list for you and ${friend.name}? You'll each go back to the app's own suggestions.`
+  const clear = () => confirm(friends.length
+    ? `Empty the list for you, ${listNames(friends)}? You'll each go back to the app's own suggestions.`
     : "Empty the list? You'll go back to the app's own suggestions.") && editPlan({ type: 'clear' });
 
   return (
@@ -38,8 +39,8 @@ export function PlanEditor({ friend, suggestions, onClose }: { friend?: FriendDa
         <button class="link strong" onClick={onClose}>Done</button>
       </div>
       <p class="muted small">
-        {friend
-          ? `You and ${friend.name} share this list, and either of you can change it. Weights come from your own log, and only the exercises you enter reps for get saved to it.`
+        {friends.length
+          ? `Shared with ${listNames(friends)}. Any of you can change it. Weights come from your own log, and only the exercises you enter reps for get saved to it.`
           : 'This list replaces the suggested exercises on strict day. Link with a friend in the Friend tab to share it.'}
       </p>
       {items.length === 0 && (

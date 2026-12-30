@@ -80,15 +80,14 @@ export function readSnapshot(raw: unknown): Snapshot | null {
 }
 
 export interface GainLine { pct: number; points: { date: string; pct: number; max: number }[] }
-export interface GainComparison { start: string; a: GainLine; b: GainLine }
 
 /**
- * Percent gained by two people since the first date both have a max for,
+ * Percent gained by each person since the first date they all have a max for,
  * so a longer history doesn't count as an advantage.
  */
-export function compareGains(a: SharedMax[], b: SharedMax[], today: string): GainComparison | null {
-  if (!a.length || !b.length) return null;
-  const start = a[0].date > b[0].date ? a[0].date : b[0].date;
+export function compareGains(histories: SharedMax[][], today: string): { start: string; lines: GainLine[] } | null {
+  if (!histories.length || histories.some((h) => !h.length)) return null;
+  const start = histories.map((h) => h[0].date).reduce((a, b) => (a > b ? a : b));
   const line = (h: SharedMax[]): GainLine => {
     const base = h.filter((p) => p.date <= start).at(-1)!.max;
     const pct = (max: number) => Math.round((max / base - 1) * 1000) / 10;
@@ -97,5 +96,9 @@ export function compareGains(a: SharedMax[], b: SharedMax[], today: string): Gai
     if (last.date < today) points.push({ ...last, date: today });
     return { pct: last.pct, points };
   };
-  return { start, a: line(a), b: line(b) };
+  return { start, lines: histories.map(line) };
 }
+
+/** "Sam", "Sam and Cy", "Sam, Cy and Di". */
+export const listNames = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
